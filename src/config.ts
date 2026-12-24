@@ -36,7 +36,8 @@ export function readConfig(env: Env) {
     reminderMinutes: number('REMINDER_MINUTES', 120),
     deskMinutes: number('DESK_MINUTES', 120),
     usdToInr: number('USD_TO_INR', 90),
-    whatsappInrPerTemplate: number('WHATSAPP_INR_PER_TEMPLATE', 0.15),
+    /** Meta's India rate since 1 Oct 2026, before tax. Templates and normal replies cost the same. */
+    whatsappInrPerMessage: number('WHATSAPP_INR_PER_MESSAGE', 0.115),
   };
 }
 export type Config = ReturnType<typeof readConfig>;

@@ -80,7 +80,7 @@ export async function getConversation(db: Db, id: string) {
  * Contacted: we sent at least one message. Resolved: a new delivery or a return is saved in the TMS.
  * Rescued: a new delivery is booked. The sandbox never reports whether it was delivered.
  */
-export async function getMetrics(db: Db, whatsappInrPerTemplate: number) {
+export async function getMetrics(db: Db, whatsappInrPerMessage: number) {
   const chats = `FROM conversations c JOIN ndrs n USING (tenant_id, ndr_id)
     WHERE EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = c.id AND m.author = 'agent')`;
   const counts = `count(*)::int AS contacted, count(*) FILTER (WHERE c.outcome IN ('reattempt', 'rto'))::int AS resolved,
@@ -91,13 +91,14 @@ export async function getMetrics(db: Db, whatsappInrPerTemplate: number) {
         count(*) FILTER (WHERE c.needs_human IS NOT NULL OR (c.handled_by = 'human' AND c.outcome IS NULL))::int AS desk,
         percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM c.resolved_at - n.attempted_at)) AS resolve_seconds,
         percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM c.resolved_at - c.created_at)) AS chat_seconds,
-        COALESCE(sum(c.ai_cost_inr), 0)::float8 AS ai_inr, (count(*) + count(c.reminded_at))::int AS templates ${chats}`),
+        COALESCE(sum(c.ai_cost_inr), 0)::float8 AS ai_inr, 
+        COALESCE(sum((SELECT count(*) FROM messages m WHERE m.conversation_id = c.id AND m.author <> 'customer')), 0)::int AS sent ${chats}`),
     db.query<any>(`SELECT n.reason_code AS reason, ${counts} ${chats} GROUP BY 1 ORDER BY 2 DESC`),
   ]);
-  const { ai_inr, templates, ...m } = all.rows[0];
-  const cost = { ai_inr, whatsapp_inr: templates * whatsappInrPerTemplate };
+  const { ai_inr, sent, ...m } = all.rows[0];
+  const cost = { ai_inr, whatsapp_inr: sent * whatsappInrPerMessage };
   return {
-    failures: failures.rows[0]!.n, ...m, by_reason: byReason.rows, ...cost, whatsapp_rate: whatsappInrPerTemplate,
+    failures: failures.rows[0]!.n, ...m, by_reason: byReason.rows, ...cost, whatsapp_rate: whatsappInrPerMessage,
     cost_per_rescue: m.rescued ? (cost.ai_inr + cost.whatsapp_inr) / m.rescued : null,
   };
 }

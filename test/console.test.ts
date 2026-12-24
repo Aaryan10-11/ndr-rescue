@@ -111,7 +111,7 @@ test('metrics add up', async () => {
   const { body } = await call('GET', '/metrics');
   expect(body).toMatchObject({ failures: 3, contacted: 3, resolved: 2, rescued: 1, returned: 1, opted_out: 0, desk: 0 });
   expect(body.chat_seconds).toBeCloseTo(900, 0);
-  expect(body.cost_per_rescue).toBeCloseTo(0.45);
+  expect(body.cost_per_rescue).toBeCloseTo(5 * 0.115); // Three messages in the first chat, one in each of the others.
 });
 
 test('the customer chat shows no internal data and ignores a resent message', async () => {

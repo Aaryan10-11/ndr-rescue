@@ -36,7 +36,7 @@ if (config.webhookToken) webhookRoute(app, config.webhookToken, (awb) => jobs.on
 const auth = createAuth(config.consolePassword, config.appSecret ?? '');
 auth.routes(app);
 consoleRoutes(app, {
-  db, agent, requireLogin: auth.requireLogin, whatsappInrPerTemplate: config.whatsappInrPerTemplate,
+  db, agent, requireLogin: auth.requireLogin, whatsappInrPerMessage: config.whatsappInrPerMessage,
   createTestFailure: async (input) => {
     const { awb } = await pilot.client.createSandboxNdr(input);
     const ndr = await pilot.client.getNdr(awb);

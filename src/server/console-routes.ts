@@ -9,7 +9,7 @@ import { getConversation, getMetrics, listConversations, listOptions, STATUSES, 
 export const REASONS: ReasonCode[] = ['CUSTOMER_NOT_REACHABLE', 'ADDRESS_ISSUE', 'FUTURE_DELIVERY_REQUESTED', 'CUSTOMER_REFUSED', 'COD_NOT_READY'];
 
 export interface ConsoleOptions {
-  db: Db; agent: Agent; requireLogin: (request: FastifyRequest) => Promise<void>; whatsappInrPerTemplate: number;
+  db: Db; agent: Agent; requireLogin: (request: FastifyRequest) => Promise<void>; whatsappInrPerMessage: number;
   /** Creates a failed delivery in the sandbox and starts its chat. Missing outside the sandbox. */
   createTestFailure?: (input: { reason_code: ReasonCode; language: string; customer_name: string }) => Promise<string | null>;
 }
@@ -29,7 +29,7 @@ export function consoleRoutes(parent: FastifyInstance, o: ConsoleOptions) {
       }, []) },
     }, async (request) => ({ ...await listConversations(o.db, request.query), ...await listOptions(o.db) }));
 
-    app.get('/api/console/metrics', async () => ({ ...await getMetrics(o.db, o.whatsappInrPerTemplate), can_create_test: Boolean(o.createTestFailure) }));
+    app.get('/api/console/metrics', async () => ({ ...await getMetrics(o.db, o.whatsappInrPerMessage), can_create_test: Boolean(o.createTestFailure) }));
 
     const load = async (id: string) => {
       const c = await getConversation(o.db, id);

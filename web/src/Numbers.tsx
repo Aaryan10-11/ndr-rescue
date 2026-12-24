@@ -31,7 +31,7 @@ export function Numbers({ m }: { m: Metrics }) {
         </tbody>
       </table></div>
       <p className="muted small">Rescued means a new delivery is booked in the TMS. The sandbox does not report whether it was then delivered, so re-attempt success is not shown.
-        WhatsApp cost is an estimate: {rupees(m.whatsapp_rate)} for each first message and reminder. Test conversations are included.</p>
+        WhatsApp cost is an estimate: {`₹${m.whatsapp_rate}`} for every message we send, before tax. Test conversations are included.</p>
     </main>
   );
 }
