@@ -15,6 +15,9 @@ export function readConfig(env: Env) {
   const optOutBy = env.OPT_OUT_BY || 'phone';
   if (optOutBy !== 'phone' && optOutBy !== 'shipment') throw new Error('OPT_OUT_BY must be phone or shipment');
 
+  // A host wipes the local disk on every deploy, so opt-outs and bookings would be forgotten.
+  if (env.NODE_ENV === 'production') { required('DATABASE_URL'); required('APP_SECRET'); }
+
   return {
     port: number('PORT', 3000),
     databaseUrl: env.DATABASE_URL || null,
