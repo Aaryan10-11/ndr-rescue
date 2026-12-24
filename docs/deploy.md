@@ -12,8 +12,7 @@ Vercel runs code only while it answers a request, and it can run several copies 
 | One process keeps the messages of a chat in order | A lock row in Postgres does it for all copies (`src/db/lock.ts`) |
 | The server sends the web pages | Vercel sends them. Only `/api` and `/healthz` reach our code (`src/vercel.ts`) |
 
-`npm run build:vercel` packs everything into `.vercel/output`. We upload only that folder, so no source files and no
-`.env` leave this computer.
+`npm run build:vercel` packs everything into `.vercel/output`. Vercel runs it after every push to GitHub (`vercel.json`).
 
 ## Limits to know
 
@@ -43,9 +42,9 @@ it awake, so close the tab when you are done.
 
 1. **Database.** Create a [Neon](https://neon.com) project on the Free plan, region AWS Singapore. Set the largest compute
    size to 0.25 CU. Copy the **pooled** connection string (its host name contains `-pooler`).
-2. **Project.** Create a [Vercel](https://vercel.com) account on Hobby. In this folder run `npx vercel login`, then
-   `npx vercel link` and let it create a new project.
-3. **Settings.** In the Vercel project, under Environment Variables, for Production. Enter them there yourself, as secrets:
+2. **Project.** Create a [Vercel](https://vercel.com) account on Hobby, add a new project and import the GitHub repo.
+   Do not deploy before the settings of step 3 are in.
+3. **Settings.** On the import page or later under Environment Variables, for Production:
 
    | Name | Value |
    |---|---|
@@ -59,8 +58,10 @@ it awake, so close the tab when you are done.
    | `OUTREACH_PER_HOUR` | `0` until the checks below pass, then `30` |
 
    This prints one random text: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`
-4. **Upload.**
+4. **Deploy.** Press Deploy. If Vercel does not accept the packed folder from its own build, upload it from here instead.
+   Only the packed app is sent, no source files and no `.env`:
 
+       npx vercel link
        npm run build:vercel
        npx vercel deploy --prebuilt --prod
 
@@ -84,12 +85,12 @@ it awake, so close the tab when you are done.
 
 4. Log in to the console, create a test failure, and answer it from a phone.
 5. In cron-job.org press "Test run". The answer must be 202.
-6. Set `OUTREACH_PER_HOUR` to `30` and upload again, because Vercel reads changed settings only in a new deployment.
+6. Set `OUTREACH_PER_HOUR` to `30` and redeploy, because Vercel reads changed settings only in a new deployment.
    New chats must appear within about 20 minutes, between 9:00 and 21:00 in India.
 
 ## While it is live (until 31 January)
 
-- **New version:** the two commands of step 4.
+- **New version:** push to `main`.
 - **Logs:** in the Vercel project. They hold routes and status codes, never messages, numbers or keys.
 - **Once a week:** look at Usage in Vercel and compute hours in Neon.
 - **cron-job.org turns a job off after more than 25 failures.** Turn on its email alert.
