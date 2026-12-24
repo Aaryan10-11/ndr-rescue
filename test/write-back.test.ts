@@ -1,13 +1,12 @@
-import { PGlite } from '@electric-sql/pglite';
+import type { PGlite } from '@electric-sql/pglite';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
-import { migrate } from '../src/db/db.ts';
 import { TmsClient } from '../src/tms/client.ts';
 import { WriteBack, type WriteRequest } from '../src/tms/write-back.ts';
-import { FakeClock, FakeTms } from './helpers.ts';
+import { FakeClock, FakeTms, freshDb } from './helpers.ts';
 
 let db: PGlite, tms: FakeTms, writeBack: WriteBack;
 const start = () => new WriteBack(db, new TmsClient({ baseUrl: 'http://tms.test', apiKey: 'k', fetch: tms.fetch, clock: new FakeClock() }), 't1');
-beforeAll(async () => { db = new PGlite(); await migrate(db); await migrate(db); });
+beforeAll(async () => { db = await freshDb(); });
 beforeEach(async () => { await db.query('DELETE FROM tms_writes'); tms = new FakeTms(); writeBack = start(); });
 afterAll(() => db.close());
 
