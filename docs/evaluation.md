@@ -5,11 +5,31 @@ Run on 24 Dec 2026 with rules only. No Claude calls were made. Repeat it with `n
 ## Result
 | | |
 |---|---|
-| Correct outcome | **300 of 300** sample chats |
+| Correct outcome, pilot chats | **300 of 300**, but the rules were written with them |
+| Correct outcome, new wordings | **35 of 40** (87.5%), the best guide to real customers |
 | Cost per booked re-attempt | **₹1.12**, against Ritu's limit of ₹10 |
 | Double bookings, messages after STOP, promises of money | 0 |
 
-**Read the 100% with care.** We used these same chats to write and fix the rules, and they contain only 130 different scripts. The score shows that the agent handles every known case. It does not predict the score on new customers, which will probably be lower.
+**Read the 100% with care.** We used these same chats to write and fix the rules, and they contain only 130 different scripts. The score shows that the agent handles every known case. For new customers, look at the next section.
+
+## 100 new chats
+We wrote 100 chats with wordings that are not in the pilot chats, and committed them before scoring. We fixed the rules with the misses from 60 of them. The misses of the other 40 stayed unseen until those fixes were done and scored.
+
+| | The 60 used for fixes | The 40 held back |
+|---|---|---|
+| Before the fixes | 45 (75%) | 35 (87.5%) |
+| After the fixes | 60 (100%) | **35 (87.5%)** |
+| After fixing the held-back misses too | 60 | 40 |
+
+- **The honest number is 35 of 40.** The last row is no longer a test, because we had seen every miss by then.
+- **Fixing 15 misses did not help the held-back chats at all.** Adding words fixes those words only. That is the reason to have Claude as a second reader, and to add words from real chats every week.
+- **Most misses saved nothing wrong.** That is true for all 5 held-back misses and for 11 of the 15 others. In the other 4 the agent saved something wrong after the customer said yes: one slot (afternoon for "before noon") and three addresses with a stray word in them.
+- **Worst bug found:** "Fl**at 7**B" was read as "at 7 o'clock", so an address with a one or two digit flat number could be lost.
+- **Worst miss in the held-back chats:** "msg bhejna bnd kro", a mistyped opt-out, got a normal reply. It is fixed, but other misspellings may still be missed.
+
+**Limits.** The raw first score was 74 of 100. Seven expected addresses were wrong in our own answer key: it left out "Opposite" or "Behind", which the agent keeps on purpose. The table uses the corrected key, which gives 80. We also wrote these chats ourselves, so real customers may score lower, and 40 chats is a small sample.
+
+Repeat it with `npm run eval -- unseen all`. The steps are separate commits.
 
 ## How a chat is scored
 Each chat runs through the real test hooks, agent and database, with a fake TMS that loses the response to every third write. A chat is correct only if all of this holds:
@@ -22,7 +42,7 @@ Each chat runs through the real test hooks, agent and database, with a fake TMS 
 
 A separate test gives the scorer wrong answers of every kind and checks that it reports them.
 
-## Accuracy
+## Accuracy on the pilot chats
 | Expected outcome | Correct | Messages we send per chat |
 |---|---|---|
 | New slot booked | 97 of 97 | 3.00 |

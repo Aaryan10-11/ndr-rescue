@@ -55,7 +55,8 @@ On when `EVAL_HOOKS=true`.
     npm run typecheck
     npm test
     npm run eval           # scores the 300 pilot chats and the cost per rescue, offline
+    npm run eval -- unseen all  # the same for our own 100 chats
     npm run check:tms      # writes to throwaway failures in the sandbox
     npm run check:hooks    # five chats against a running server and the sandbox
 
-`npm test` also plays all 300 pilot conversations with every third TMS response lost.
+`npm test` also plays all 300 pilot conversations and our own 100 with every third TMS response lost.

@@ -51,9 +51,11 @@ const total = sum(played) * rate, perBooked = (sum(booked) / booked.length) * ra
 console.log(`\nMessages sent: ${sum(played)} at ${rate} = ${inr(total)}`);
 console.log(`Booked re-attempts: ${booked.length}, all costs ÷ booked: ${inr(total / booked.length)}`);
 console.log(`Booked, address fixed or prepaid: ${fixed.length}, all costs ÷ fixed: ${inr(total / fixed.length)}`);
-console.log(`A booked chat costs ${perBooked.toFixed(3)}, a silent one ${perSilent.toFixed(3)}`);
-for (const share of [0.5, 0.35, 0.2, 0.1, 0.05]) console.log(`If ${share * 100}% are rescued and the rest stay silent: ${inr(perBooked + (perSilent * (1 - share)) / share)}`);
-console.log(`₹10 is reached at ${((perSilent / (10 - perBooked + perSilent)) * 100).toFixed(1)}% rescued`);
+if (silent.length) {
+  console.log(`A booked chat costs ${perBooked.toFixed(3)}, a silent one ${perSilent.toFixed(3)}`);
+  for (const share of [0.5, 0.35, 0.2, 0.1, 0.05]) console.log(`If ${share * 100}% are rescued and the rest stay silent: ${inr(perBooked + (perSilent * (1 - share)) / share)}`);
+  console.log(`₹10 is reached at ${((perSilent / (10 - perBooked + perSilent)) * 100).toFixed(1)}% rescued`);
+}
 console.log(`Customer messages: ${samples.reduce((n, s) => n + s.customer_turns.length, 0)}, would have asked Claude: ${aiQuestions}`);
 console.log(`Different scripts: ${new Set(samples.map((s) => s.customer_turns.join('\n'))).size}`);
 
