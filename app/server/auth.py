@@ -1,8 +1,12 @@
-"""One shared password for the pilot desk. The login cookie is signed, so nothing is stored on the server."""
+"""
+One shared password for the pilot desk. The login cookie is signed, so nothing is stored on the server.
+People also type their name, so the audit trail can show who did what. The name is not checked.
+"""
 
 import base64
 import hashlib
 import hmac
+from urllib.parse import quote, unquote
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
@@ -16,6 +20,7 @@ MAX_FAILURES, FAILURE_WINDOW_SECONDS = 10, 600
 
 class LoginBody(BaseModel):
     password: str = Field(max_length=200)
+    name: str = Field("Desk", min_length=1, max_length=40)
 
 
 class Auth:
@@ -25,11 +30,13 @@ class Auth:
         self._clock = clock
         self._failures: list[float] = []
 
-    async def require_login(self, request: Request) -> None:
-        """The cookie is "<expiry in milliseconds>.<signature>"."""
-        expires, _, signature = request.cookies.get(COOKIE, "").partition(".")
-        if not _same(signature, self._sign(expires)) or int(expires) <= self._now() * 1000:
+    async def require_login(self, request: Request) -> str:
+        """Returns the name of the person. The cookie is "<expiry in milliseconds>:<name>.<signature>"."""
+        content, _, signature = request.cookies.get(COOKIE, "").rpartition(".")
+        expires, _, name = content.partition(":")
+        if not _same(signature, self._sign(content)) or int(expires) <= self._now() * 1000:
             raise HTTPException(401, "Please log in")
+        return unquote(name) or "Desk"  # Cookies from before we asked for a name have none.
 
     def routes(self) -> APIRouter:
         router = APIRouter()
@@ -42,10 +49,11 @@ class Auth:
             if not _same(body.password, self._password):
                 self._failures.append(self._now())
                 raise HTTPException(401, "Wrong password")
-            expires = str(round((self._now() + LOGIN_SECONDS) * 1000))
+            expires = round((self._now() + LOGIN_SECONDS) * 1000)
+            content = f"{expires}:{quote(body.name.strip() or 'Desk', safe='')}"
             response.set_cookie(
                 COOKIE,
-                f"{expires}.{self._sign(expires)}",
+                f"{content}.{self._sign(content)}",
                 max_age=LOGIN_SECONDS,
                 httponly=True,
                 samesite="strict",

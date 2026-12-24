@@ -152,3 +152,104 @@ async def test_the_customer_chat_shows_no_internal_data_and_ignores_a_resent_mes
     assert desk.ndr["customer"]["phone"] not in first.text
     assert first.headers["referrer-policy"] == "no-referrer"
     assert (await desk.t.web.get("/api/chat/nope")).status_code == 404
+
+
+async def test_the_desk_changes_the_address_and_the_payment_before_and_after_booking(open_desk):
+    desk = await open_desk("ADDRESS_ISSUE")
+    address = {"line1": "9, New Road", "city": "Mumbai", "pincode": "400021"}
+    assert (await desk.post(f"{desk.path}/address", address)).status_code == 409
+    await desk.post(f"{desk.path}/takeover")
+    assert (await desk.post(f"{desk.path}/address", {**address, "pincode": "4000"})).status_code == 400
+    assert (await desk.post(f"{desk.path}/address", {**address, "pincode": "999999"})).status_code == 422
+
+    changed = (await desk.post(f"{desk.path}/address", address)).json()
+    assert (changed["address"]["line1"], changed["address_changed"], changed["status"]) == ("9, New Road", True, "with_desk")
+    await desk.post(f"{desk.path}/outcome", {"action": "reattempt", "date": "2026-12-24", "slot": "evening"})
+    paid = (await desk.post(f"{desk.path}/prepaid")).json()
+    assert (paid["prepaid"], paid["status"], paid["booked"]["slot"]) == (True, "rescued", "evening")
+    assert (await desk.post(f"{desk.path}/prepaid")).status_code == 409
+    assert desk.t.tms.writes(desk.ndr["awb"]) == ["address", "reattempt", "payment-mode"]
+    # The agent still knows that this delivery is booked.
+    await desk.post(f"{desk.path}/handback")
+    assert "evening" in (await desk.t.agent.receive(desk.id, "ok"))[0]
+
+
+async def test_nothing_can_change_after_a_return(open_desk):
+    desk = await open_desk()
+    await desk.post(f"{desk.path}/takeover")
+    await desk.post(f"{desk.path}/outcome", {"action": "rto"})
+    assert (await desk.post(f"{desk.path}/prepaid")).status_code == 409
+    assert desk.t.tms.writes(desk.ndr["awb"]) == ["rto"]
+
+
+async def test_a_change_after_booking_survives_an_outage_and_a_refusal_goes_to_the_desk(open_desk):
+    desk = await open_desk()
+    await desk.post(f"{desk.path}/takeover")
+    await desk.post(f"{desk.path}/outcome", {"action": "reattempt", "date": "2026-12-24", "slot": "evening"})
+    for pincode, status, reason in (("400021", "rescued", None), ("999999", "with_desk", "NOT_SERVICEABLE")):
+        desk.t.tms.faults = ["http500"] * 6
+        await desk.post(f"{desk.path}/address", {"line1": "9, New Road", "city": "Mumbai", "pincode": pincode})
+        desk.t.tms.faults = []
+        await desk.t.jobs.finish_writes()
+        after = (await desk.get(desk.path)).json()
+        assert (after["status"], after["outcome"]) == (status, "reattempt")
+        assert (reason or "") in (after["needs_human"] or "")
+        assert (await desk.t.conversation(desk.id))["state"]["status"] == "done"
+    assert after["address"]["pincode"] == "400021"
+
+
+async def test_the_audit_trail_says_who_did_what_and_notes_stay_internal(open_desk):
+    desk = await open_desk()
+    await desk.t.web.post("/api/login", json={"password": "desk-password", "name": "Fatima शेख"})
+    await desk.post(f"{desk.path}/takeover")
+    assert (await desk.post(f"{desk.path}/notes", {"text": "  "})).status_code == 400
+    assert (await desk.post(f"{desk.path}/notes", {"text": "x" * 501})).status_code == 400
+    await desk.post(f"{desk.path}/notes", {"text": "Called, will be home"})
+    await desk.post(f"{desk.path}/messages", {"text": "Hello"})
+    detail = (await desk.post(f"{desk.path}/outcome", {"action": "rto"})).json()
+    assert detail["notes"][0]["text"] == "Called, will be home"
+    who = {line["type"]: line["by_name"] for line in detail["timeline"]}
+    for kind in ("HUMAN_TOOK_OVER", "NOTE_ADDED", "HUMAN_MESSAGE", "RTO_CONFIRMED"):
+        assert who[kind] == "Fatima शेख", kind
+    assert who["DELIVERY_FAILED"] == who["AGENT_MESSAGE"] == ""
+    public = (await desk.t.web.get(f"/api/chat/{desk.id}")).text
+    assert "Fatima" not in public and "Called" not in public
+
+
+async def test_an_escalation_stops_the_agent_and_comes_first_until_it_ends(open_desk):
+    desk = await open_desk()
+    newer = make_ndr(name="Kavin Raj")
+    desk.t.tms.add(newer)
+    desk.t.later(minutes=5)
+    await desk.t.jobs.contact(newer)
+    assert (await desk.get("/conversations")).json()["rows"][0]["awb"] == newer["awb"]
+    assert (await desk.get("/alerts")).json()["queue"] == 0
+
+    assert (await desk.post(f"{desk.path}/escalate", {"reason": "my own words"})).status_code == 400
+    assert (await desk.post(f"{desk.path}/escalate", {"reason": "Courier complaint"})).json()["status"] == "escalated"
+    assert await desk.t.agent.receive(desk.id, "hello") == []
+    assert (await desk.get("/conversations")).json()["rows"][0]["awb"] == desk.ndr["awb"]
+    alerts = (await desk.get("/alerts")).json()
+    assert (alerts["urgent"], alerts["queue"], alerts["rows"][0]["reason"]) == (1, 1, "Courier complaint")
+    assert (await desk.get("/metrics")).json()["desk"] == 1
+    assert (await desk.post(f"{desk.path}/escalate", {"reason": None})).json()["status"] == "with_desk"
+
+
+async def test_the_desk_sets_the_language_the_agent_answers_in(open_desk):
+    desk = await open_desk()
+    changed = (await desk.post(f"{desk.path}/language", {"language": "hi"})).json()
+    assert changed["language"] == "hi"
+    assert all(any("ऀ" <= letter <= "ॿ" for letter in reply) for reply in changed["ready_replies"])
+    assert (await desk.post(f"{desk.path}/language", {"language": "fr"})).status_code == 400
+
+
+async def test_a_pincode_is_looked_up_once_and_an_outage_is_not_remembered(open_desk):
+    desk = await open_desk()
+    desk.t.tms.faults = ["http500"] * 6
+    assert (await desk.get("/pincodes/400013")).json() == {"serviceable": "unknown"}
+    desk.t.tms.faults = []
+    for pincode, answer in (("400013", "yes"), ("400013", "yes"), ("999999", "no")):
+        assert (await desk.get(f"/pincodes/{pincode}")).json() == {"serviceable": answer}
+    looked_up = [request["path"] for request in desk.t.tms.requests if "pincodes/400013" in request["path"]]
+    assert len(looked_up) == 7
+    assert (await desk.get("/pincodes/12")).status_code == 400

@@ -46,6 +46,10 @@ The server is Python (FastAPI, asyncpg, httpx). The web pages are a small React 
 | `app/database.py`, `app/schema.sql` | Postgres connection, tables and the lock for each chat |
 | `web/` | Ops console and customer chat |
 
+The console has three screens: the **workspace** with one shipment (parcel, chat, actions, notes, audit trail), the **queue** with
+filters, and **reports**. Files in `web/src`: `Console.tsx` is the frame and login, `Workspace.tsx` puts `ShipmentPanel.tsx`,
+`ChatPanel.tsx` and `ActionsPanel.tsx` next to each other, `Queue.tsx` and `Reports.tsx` are the other two screens.
+
 The first version of the server was in TypeScript. We rewrote it in Python and compared both on 1,000 chats: 999 were
 identical. In the last one the old version asked a customer to confirm twice, and the new one books at once.
 
@@ -54,6 +58,9 @@ identical. In the last one the old version asked a customer to confirm twice, an
 - Messages in one chat are handled one at a time, also when several copies of the app run. A lock row in Postgres guards it.
 - One final outcome per failure, for the agent and the desk together. A unique index in Postgres guards it.
 - After STOP nobody can message the customer, not even the desk.
+- Desk staff and the agent use the same path to the TMS. After a booking only the address and the payment can still change, after a return nothing.
+- The audit trail keeps the name typed at login. The desk shares one password, so the name is not proof of identity.
+- Internal notes and staff names never reach the customer or the AI.
 - The agent cannot promise refunds, discounts or free delivery, because the AI never writes replies.
 - First messages and reminders go out from 9:00 to 21:00 in India.
 - Logs hold routes and status codes, never messages, phone numbers, addresses or keys.

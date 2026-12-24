@@ -105,7 +105,10 @@ def create_app(
     auth = Auth(config.console_password, config.app_secret, clock)
     app.include_router(auth.routes())
     app.include_router(
-        console_routes(db, clock, agent, auth.require_login, config.whatsapp_inr_per_message, create_test_failure)
+        console_routes(
+            db, clock, agent, auth.require_login, config.whatsapp_inr_per_message, create_test_failure,
+            pilot.client.get_pincode,
+        )  # fmt: skip
     )
     app.include_router(chat_routes(db, agent))
     if config.eval_hooks:

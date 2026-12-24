@@ -126,7 +126,7 @@ The Python app on Python 3.14 with Postgres 18, against the real TMS sandbox:
 | `vercel build` on Linux | Builds the pages and the app, and the built app loads |
 | Docker image with its own Postgres, five chats | All correct in the TMS |
 
-Not tested yet: the Python version on Vercel itself.
+The Python version runs on Vercel: health check, login protection and five hook chats passed on the live link.
 
 ## Sources
 

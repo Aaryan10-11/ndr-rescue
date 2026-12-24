@@ -35,6 +35,7 @@ WRITE_EVENT = {
     "payment-mode": "SWITCHED_TO_PREPAID",
     "rto": "RTO_CONFIRMED",
 }
+FINAL_OUTCOMES = ("reattempt", "rto")
 
 
 @dataclass
@@ -190,24 +191,45 @@ class Agent:
             if c and not c.outcome:
                 await self._flag(c, reason)
 
-    async def take_over(self, conversation_id: str) -> None:
+    async def take_over(self, conversation_id: str, by: str = "") -> None:
         """The agent stays silent until the conversation is handed back."""
         async with self._in_order(conversation_id):
             c = await self.load(conversation_id)
             if c and c.handled_by == "agent":
                 await self._db.query("UPDATE conversations SET handled_by = 'human' WHERE id = $1", c.id)
-                await self._add_event(c.tenant_id, c.ndr_id, "HUMAN_TOOK_OVER")
+                await self._add_event(c.tenant_id, c.ndr_id, "HUMAN_TOOK_OVER", by=by)
 
-    async def hand_back(self, conversation_id: str) -> None:
+    async def hand_back(self, conversation_id: str, by: str = "") -> None:
         async with self._in_order(conversation_id):
             c = await self.load(conversation_id)
             if c and c.handled_by == "human":
                 await self._db.query(
-                    "UPDATE conversations SET handled_by = 'agent', needs_human = NULL WHERE id = $1", c.id
+                    "UPDATE conversations SET handled_by = 'agent', needs_human = NULL, escalated = NULL WHERE id = $1",
+                    c.id,
                 )
-                await self._add_event(c.tenant_id, c.ndr_id, "HANDED_BACK_TO_AGENT")
+                await self._add_event(c.tenant_id, c.ndr_id, "HANDED_BACK_TO_AGENT", by=by)
 
-    async def send_as_human(self, conversation_id: str, text: str) -> str:
+    async def escalate(self, conversation_id: str, reason: str | None, by: str = "") -> None:
+        """Puts a chat on top of the queue for the desk lead and stops the agent. No reason ends the escalation."""
+        async with self._in_order(conversation_id):
+            c = await self.load(conversation_id)
+            if c:
+                await self._db.query(
+                    "UPDATE conversations SET escalated = $2, handled_by = 'human' WHERE id = $1", c.id, reason
+                )
+                kind = "ESCALATED" if reason else "ESCALATION_ENDED"
+                await self._add_event(c.tenant_id, c.ndr_id, kind, reason or "", by=by)
+
+    async def set_language(self, conversation_id: str, language: str, by: str = "") -> None:
+        """The agent answers in this language until the customer clearly writes in another one."""
+        async with self._in_order(conversation_id):
+            c = await self.load(conversation_id)
+            if c and c.language != language:
+                c.language = language
+                await self._save(c)
+                await self._add_event(c.tenant_id, c.ndr_id, "LANGUAGE_CHANGED", language, by=by)
+
+    async def send_as_human(self, conversation_id: str, text: str, by: str = "") -> str:
         """Returns "sent", "opted_out" or "not_taken_over"."""
         async with self._in_order(conversation_id):
             c = await self.load(conversation_id)
@@ -215,39 +237,44 @@ class Agent:
                 return "not_taken_over"
             if await self._is_opted_out(c.tenant_id, c.opt_out_scope):
                 return "opted_out"
-            await self._deliver(c, "human", text)
+            await self._deliver(c, "human", text, by)
             return "sent"
 
-    async def save_as_human(self, conversation_id: str, command: dict) -> str:
+    async def save_as_human(self, conversation_id: str, command: dict, by: str = "") -> str:
         """
-        A person on the desk records what they agreed. The one-outcome rule still applies.
+        A person on the desk records what they agreed. The one-outcome rule still applies: after a booking
+        only the address and the payment can change, and after a return nothing can.
         Returns "saved", "saving", "busy", "conflict", "not_taken_over" or "rejected: <TMS code>".
         """
         async with self._in_order(conversation_id):
             c = await self.load(conversation_id)
             if not c or c.handled_by != "human":
                 return "not_taken_over"
-            if c.outcome in ("reattempt", "rto"):
+            is_final = command["action"] in FINAL_OUTCOMES
+            if c.outcome == "rto" or (c.outcome == "reattempt" and is_final):
                 return "conflict"
             if c.state["status"] == "saving":
                 return "busy"
 
-            status_before = c.state["status"]
+            # A question the agent had open is dropped. After a hand-back it asks again.
+            status_before = "open" if c.state["status"] == "confirming" else c.state["status"]
             # Saved before the call, like the agent's own writes, so the sweeper can finish it after a crash.
             c.state["proposals"] += 1
-            c.state["proposal"] = {"number": c.state["proposals"], "commands": [command]}
+            c.state["proposal"] = {"number": c.state["proposals"], "commands": [command], "by": by or "Desk"}
             c.state["status"] = "saving"
             await self._save(c)
             result = await self._write(c, command)
             if result.status == "pending":
                 return "saving"
 
-            del c.state["proposal"]
             if result.status == "succeeded":
                 await self._record_success(c, command)
-                return "saved"
-            c.state["status"] = status_before
+            del c.state["proposal"]
+            if c.state["status"] == "saving":
+                c.state["status"] = status_before
             await self._save(c)
+            if result.status == "succeeded":
+                return "saved"
             return "conflict" if result.status == "conflict" else f"rejected: {result.code}"
 
     async def has_conversation(self, tenant_id: str, ndr_id: str) -> bool:
@@ -348,11 +375,19 @@ class Agent:
                 return await self._send(c, [*say, {"say": "changeToDesk"}])
             if result.status == "rejected":
                 await self._add_event(c.tenant_id, c.ndr_id, "TMS_REJECTED", f"{command['action']}: {result.code}")
+                if proposal.get("by"):  # The desk asked for this change, so the desk hears about it.
+                    c.state["status"] = "done" if c.outcome in FINAL_OUTCOMES else "open"
+                    del c.state["proposal"]
+                    await self._save(c)
+                    await self._flag(c, f"TMS rejected {command['action']}: {result.code}")
+                    return []
                 return await self._send(c, [*say, await self._recover(c, command, result.code)])
             proposal["commands"].pop(0)
             say.append(await self._record_success(c, command))
 
-        if c.state["status"] != "done":
+        if c.outcome in FINAL_OUTCOMES:
+            c.state["status"] = "done"
+        else:
             say += await next_step(c.state, await self._decide_context(c))  # The address is fixed; now book the delivery.
         await self._save(c)
         return await self._send(c, say)
@@ -366,12 +401,14 @@ class Agent:
         """The TMS has accepted a write: add it to the timeline and close the case if it was the final outcome."""
         action, payload = command["action"], command["payload"]
         detail = f"{payload['date']} {payload['slot']}" if action == "reattempt" else ""
-        await self._add_event(c.tenant_id, c.ndr_id, WRITE_EVENT[action], detail)
+        by = c.state["proposal"].get("by", "")
+        await self._add_event(c.tenant_id, c.ndr_id, WRITE_EVENT[action], detail, by=by)
         say = mark_saved(c.state, command)
-        if action in ("reattempt", "rto"):
+        if action in FINAL_OUTCOMES:
             c.outcome = action
             await self._db.query(
-                "UPDATE conversations SET outcome = $2, resolved_at = $3, needs_human = NULL WHERE id = $1",
+                """UPDATE conversations SET outcome = $2, resolved_at = $3, needs_human = NULL, escalated = NULL
+                   WHERE id = $1""",
                 c.id, action, self._clock.now(),
             )  # fmt: skip
         await self._save(c)
@@ -424,10 +461,10 @@ class Agent:
         await self._deliver(c, "agent", text)
         return [text]
 
-    async def _deliver(self, c: Conversation, author: str, text: str) -> None:
+    async def _deliver(self, c: Conversation, author: str, text: str, by: str = "") -> None:
         await self._db.query(
-            "INSERT INTO messages (conversation_id, author, text, at) VALUES ($1, $2, $3, $4)",
-            c.id, author, text, self._clock.now(),
+            "INSERT INTO messages (conversation_id, author, text, by_name, at) VALUES ($1, $2, $3, $4, $5)",
+            c.id, author, text, by, self._clock.now(),
         )  # fmt: skip
         await self._touch(c, author)
 
@@ -445,11 +482,11 @@ class Agent:
         await self._add_event(c.tenant_id, c.ndr_id, "SENT_TO_DESK", reason)
 
     async def _add_event(
-        self, tenant_id: str, ndr_id: str, kind: str, detail: str = "", at: datetime | None = None
+        self, tenant_id: str, ndr_id: str, kind: str, detail: str = "", at: datetime | None = None, by: str = ""
     ) -> None:
         await self._db.query(
-            "INSERT INTO events (tenant_id, ndr_id, type, detail, at) VALUES ($1, $2, $3, $4, $5)",
-            tenant_id, ndr_id, kind, detail, at or self._clock.now(),
+            "INSERT INTO events (tenant_id, ndr_id, type, detail, at, by_name) VALUES ($1, $2, $3, $4, $5, $6)",
+            tenant_id, ndr_id, kind, detail, at or self._clock.now(), by,
         )  # fmt: skip
 
     async def _save_opt_out(self, tenant_id: str, scope: str) -> None:

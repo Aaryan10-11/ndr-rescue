@@ -84,6 +84,22 @@ CREATE TABLE IF NOT EXISTS events (
 );
 CREATE INDEX IF NOT EXISTS events_by_ndr ON events (tenant_id, ndr_id, id);
 
+-- Who on the desk did it. Empty when it was the agent, the customer or the TMS. Added later, like the next two.
+ALTER TABLE events ADD COLUMN IF NOT EXISTS by_name TEXT NOT NULL DEFAULT '';
+ALTER TABLE messages ADD COLUMN IF NOT EXISTS by_name TEXT NOT NULL DEFAULT '';
+-- Why the desk lead must look at this chat. Empty when it is not escalated.
+ALTER TABLE conversations ADD COLUMN IF NOT EXISTS escalated TEXT;
+
+-- What the desk writes for itself. Customers and the AI never see it.
+CREATE TABLE IF NOT EXISTS notes (
+  id              BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  conversation_id TEXT NOT NULL REFERENCES conversations (id),
+  by_name         TEXT NOT NULL,
+  text            TEXT NOT NULL,
+  at              TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS notes_by_conversation ON notes (conversation_id, id);
+
 -- Checked before every message we send.
 CREATE TABLE IF NOT EXISTS opt_outs (
   tenant_id TEXT NOT NULL,

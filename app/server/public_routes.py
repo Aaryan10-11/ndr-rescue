@@ -40,6 +40,7 @@ def chat_routes(db: Database, agent: Agent) -> APIRouter:
         conversation = await load(conversation_id)
         messages = await get_messages(db, conversation_id)
         for message in messages:
+            del message["by_name"]  # Customers do not see the names of the staff.
             if message["author"] != "customer":
                 message["author"] = "company"
         return {"brand": conversation.event["brand"], "messages": messages}
