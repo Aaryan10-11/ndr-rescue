@@ -35,7 +35,7 @@ export class FakeTms {
   timeline: { awb: string; event: string }[] = [];
   private seen = new Map<string, unknown>();
   private shipments = new Map<string, any>();
-  private ndrs = new Map<string, NdrEvent>();
+  readonly ndrs = new Map<string, NdrEvent>();
   constructor(private readonly ndrCount = 0) {}
 
   /** Adds a failed delivery that can be looked up by AWB. */
@@ -68,14 +68,10 @@ export class FakeTms {
       const pincode = url.pathname.split('/')[3]!;
       return reply(200, { pincode, valid: /^[1-9]\d{5}$/.test(pincode), serviceable: pincode !== '999999' });
     }
-    if (url.pathname === '/v1/ndr' && this.ndrs.size) return reply(200, { data: [...this.ndrs.values()], next_page: null });
     if (url.pathname === '/v1/ndr') {
-      const page = Number(url.searchParams.get('page')), last = Math.ceil(this.ndrCount / 50);
-      const size = Math.min(50, this.ndrCount - (page - 1) * 50);
-      return reply(200, {
-        data: Array.from({ length: size }, (_, i) => ({ ndr_id: `N${(page - 1) * 50 + i}` })),
-        next_page: page < last ? page + 1 : null,
-      });
+      const all = this.ndrs.size ? [...this.ndrs.values()] : Array.from({ length: this.ndrCount }, (_, i) => ({ ndr_id: `N${i}` }));
+      const page = Number(url.searchParams.get('page')), end = page * 50;
+      return reply(200, { data: all.slice(end - 50, end), page, per_page: 50, total: all.length, next_page: end < all.length ? page + 1 : null });
     }
     const [, , , awb, action] = url.pathname.split('/') as [string, string, string, string, string];
     if (method !== 'POST' && this.shipments.has(awb)) return reply(200, this.shipments.get(awb));

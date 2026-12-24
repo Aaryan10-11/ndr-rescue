@@ -36,15 +36,18 @@ export class TmsClient {
     };
   }
 
-  /** Walks every page. An event can repeat if the list shifts, so callers must upsert. */
+  /**
+   * Reads every page: the first to learn how many there are, then from the last one back to the first. The TMS
+   * adds new failures at the end, so they come early. Going back also misses nothing when a failure closes and
+   * the rest move up a place. Events can repeat, so callers must upsert.
+   */
   async *listNdrs(status: 'open' | 'closed' = 'open'): AsyncGenerator<NdrEvent[]> {
-    let page: number | null = 1;
-    while (page !== null) {
-      const result: NdrPage = await this.request('GET', `/v1/ndr?status=${status}&page=${page}&per_page=50`,
-        { route: '/v1/ndr', priority: 'background' });
-      yield result.data;
-      page = result.next_page;
-    }
+    const read = (page: number) => this.request<NdrPage>('GET', `/v1/ndr?status=${status}&page=${page}&per_page=50`,
+      { route: '/v1/ndr', priority: 'background' });
+    const first = await read(1);
+    yield first.data;
+    const last = Math.ceil(first.total / first.per_page);
+    if (last > 1) for (let page = last; page >= 1; page--) yield (await read(page)).data;
   }
 
   async getNdr(awb: string): Promise<NdrEvent | null> {

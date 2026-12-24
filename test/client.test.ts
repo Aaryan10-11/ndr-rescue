@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { TmsClient } from '../src/tms/client.ts';
 import { TmsRejected, TmsUnavailable } from '../src/tms/errors.ts';
-import { FakeClock, FakeTms } from './helpers.ts';
+import { FakeClock, FakeTms, makeNdr } from './helpers.ts';
 
 function setup(ndrCount = 0) {
   const tms = new FakeTms(ndrCount), clock = new FakeClock(), logs: unknown[] = [];
@@ -16,7 +16,20 @@ test('reads all 2,000 events across pages, through failures', async () => {
   const ids = new Set<string>();
   for await (const page of client.listNdrs()) for (const ndr of page) ids.add(ndr.ndr_id);
   expect(ids.size).toBe(2000);
-  expect(tms.requests).toHaveLength(43);
+  expect(tms.requests).toHaveLength(44);
+});
+
+test('finds new events in the second request, and misses none when others close meanwhile', async () => {
+  const { client, tms } = setup();
+  const all = Array.from({ length: 160 }, () => makeNdr('COD_NOT_READY'));
+  for (const ndr of all) tms.add(ndr);
+  const pages: string[][] = [];
+  for await (const page of client.listNdrs()) {
+    pages.push(page.map((n) => n.ndr_id));
+    if (pages.length === 2) for (const closed of all.slice(0, 20)) tms.ndrs.delete(closed.awb);
+  }
+  expect(pages[1]).toContain(all.at(-1)!.ndr_id);
+  expect(new Set(pages.flat()).size).toBe(160);
 });
 
 test('waits for Retry-After on a 429', async () => {
