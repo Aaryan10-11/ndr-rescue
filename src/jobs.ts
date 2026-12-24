@@ -2,6 +2,7 @@ import type { Agent } from './agent/agent.ts';
 import { indiaHour } from './agent/dates.ts';
 import type { Config } from './config.ts';
 import type { Db } from './db/db.ts';
+import type { Log } from './server/app.ts';
 import type { Tenants } from './tenants.ts';
 import type { Clock } from './tms/clock.ts';
 import { TmsRejected } from './tms/errors.ts';
@@ -17,25 +18,38 @@ export class Jobs {
   private reaching: Promise<number> | null = null;
   constructor(private readonly o: JobOptions) {}
 
+  /** Every job once, for hosts without timers. One failing job does not stop the others. */
+  async runAll(log: Log): Promise<void> {
+    const run = (name: string, job: () => Promise<unknown>) => job().catch((error) => logFailure(name, error, log));
+    // Vercel stops a run after 300 seconds. Reading the feed may not use up the time for first messages.
+    const now = this.o.clock.now();
+    await Promise.all([
+      run('finish-writes', () => this.finishWrites()),
+      run('follow-up', () => this.followUp()),
+      run('poll', () => this.poll(now + 150_000)).then(() => run('outreach', () => this.outreach(now + 240_000))),
+    ]);
+  }
+
   /** Reads the whole feed. It is not sorted by time, and the webhook drops events, so nothing is skipped. */
-  async poll(): Promise<number> {
+  async poll(stopAt = Infinity): Promise<number> {
     const { client } = await this.o.tenants.find(this.o.pilotId);
     let added = 0;
     for await (const page of client.listNdrs()) {
       for (const ndr of page) if (await this.o.agent.saveNdr(this.o.pilotId, ndr)) added++;
+      if (this.o.clock.now() > stopAt) break;
     }
     return added;
   }
 
   /** Writes to customers we have not contacted, newest failure first. Two calls at once share one run. */
-  outreach(): Promise<number> {
-    return this.reaching ??= this.reachOut().finally(() => { this.reaching = null; });
+  outreach(stopAt = Infinity): Promise<number> {
+    return this.reaching ??= this.reachOut(stopAt).finally(() => { this.reaching = null; });
   }
 
-  private async reachOut(): Promise<number> {
+  private async reachOut(stopAt: number): Promise<number> {
     const { db, config, pilotId } = this.o;
     for (let sent = 0; ; sent++) {
-      if (!this.isDaytime()) return sent;
+      if (!this.isDaytime() || this.o.clock.now() > stopAt) return sent;
       const recent = await db.query<{ n: number }>(
         'SELECT count(*)::int AS n FROM conversations WHERE tenant_id = $1 AND created_at > $2', [pilotId, this.ago(60)]);
       if (recent.rows[0]!.n >= config.outreachPerHour) return sent;
@@ -79,6 +93,7 @@ export class Jobs {
   async finishWrites(): Promise<void> {
     const { rows } = await this.o.db.query<{ id: string; tenant_id: string }>(
       `SELECT id, tenant_id FROM conversations WHERE state->>'status' = 'saving'`);
+    await this.o.tenants.restore(); // Keys that another copy of the app received.
     const connected = new Set(this.o.tenants.ids());
     for (const { id, tenant_id } of rows) if (connected.has(tenant_id)) await this.o.agent.finishSaving(id);
     for (const id of connected) await (await this.o.tenants.find(id)).writeBack.resumePending();
@@ -108,11 +123,15 @@ export class Jobs {
   private ago(minutes: number) { return new Date(this.o.clock.now() - minutes * 60_000).toISOString(); }
 }
 
+function logFailure(job: string, error: unknown, log: Log) {
+  log({ job, error: (error as Error).name, code: (error as { code?: string }).code });
+}
+
 /** Runs a job again and again, never twice at once. A failure is logged and the next run still happens. */
-export function repeat(name: string, everyMs: number, job: () => Promise<unknown>, log: (entry: Record<string, unknown>) => void): () => void {
+export function repeat(name: string, everyMs: number, job: () => Promise<unknown>, log: Log): () => void {
   let timer: NodeJS.Timeout, stopped = false;
   const run = async () => {
-    try { await job(); } catch (error) { log({ job: name, error: (error as Error).name, code: (error as { code?: string }).code }); }
+    try { await job(); } catch (error) { logFailure(name, error, log); }
     if (!stopped) timer = setTimeout(run, everyMs);
   };
   timer = setTimeout(run, 0);

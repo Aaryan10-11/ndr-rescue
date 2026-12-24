@@ -26,6 +26,9 @@ export function chatRoutes(app: FastifyInstance, db: Db, agent: Agent) {
   });
 }
 
+/** Keeps a host that stops after the reply awake until the work is done. A normal server needs nothing. */
+export type RunLater = (work: Promise<unknown>) => void;
+
 /** The payload format is not documented, so we only look for an AWB and read the rest from the TMS. */
 export function findAwb(body: unknown, depth = 0): string | null {
   if (!body || typeof body !== 'object' || depth > 3) return null;
@@ -38,12 +41,21 @@ export function findAwb(body: unknown, depth = 0): string | null {
   return null;
 }
 
-export function webhookRoute(app: FastifyInstance, token: string, onAwb: (awb: string) => Promise<void>, log: Log) {
+export function webhookRoute(app: FastifyInstance, token: string, onAwb: (awb: string) => Promise<void>, log: Log, runLater: RunLater = () => {}) {
   app.post<{ Params: { token: string } }>('/api/webhooks/tms/:token', async (request, reply) => {
     if (request.params.token !== token) throw new HttpError(404, 'Not found');
     const awb = findAwb(request.body);
     // Answer at once. If this fails, the next poll finds the same event.
-    if (awb) onAwb(awb).catch((error: Error) => log({ job: 'webhook', error: error.name }));
+    if (awb) runLater(onAwb(awb).catch((error: Error) => log({ job: 'webhook', error: error.name })));
+    return reply.code(202).send({ ok: true });
+  });
+}
+
+/** Runs the background jobs when a scheduler calls. Answers at once, because schedulers stop waiting after about 30 seconds. */
+export function jobsRoute(app: FastifyInstance, token: string, runJobs: () => Promise<void>, runLater: RunLater) {
+  app.post('/api/jobs/run', async (request, reply) => {
+    if (request.headers.authorization !== `Bearer ${token}`) throw new HttpError(401, 'Wrong token');
+    runLater(runJobs());
     return reply.code(202).send({ ok: true });
   });
 }

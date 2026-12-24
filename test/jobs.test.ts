@@ -119,3 +119,13 @@ test('the AWB is found at any depth of a webhook body', () => {
   expect(findAwb({ awb: '../../x' })).toBeNull();
   expect(findAwb('text')).toBeNull();
 });
+
+test('a feed too long for one run does not hold up first messages', async () => {
+  const t = await makeApp({ config: { outreachPerHour: 1 } });
+  for (let i = 0; i < 400; i++) t.tms.add(makeNdr('COD_NOT_READY'));
+  const begin = t.clock.time, tmsFetch = t.tms.requests;
+  expect(await t.jobs.poll(begin - 1)).toBe(50); // Already late: stops after one page.
+  await t.jobs.outreach();
+  expect(await texts(t)).toHaveLength(1);
+  expect(tmsFetch.length).toBeLessThan(5);
+});

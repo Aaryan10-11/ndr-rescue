@@ -29,6 +29,8 @@ export function readConfig(env: Env) {
     appSecret: env.APP_SECRET || null,
     consolePassword: required('CONSOLE_PASSWORD'),
     webhookToken: env.WEBHOOK_TOKEN || null,
+    /** Lets an outside scheduler run the background jobs. Needed on Vercel only. */
+    jobsToken: env.JOBS_TOKEN || null,
     evalHooks: env.EVAL_HOOKS === 'true',
     /** What STOP covers. All sandbox NDRs share one phone number, so the sandbox needs `shipment`. */
     optOutBy: optOutBy as 'phone' | 'shipment',
