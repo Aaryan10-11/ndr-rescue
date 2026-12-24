@@ -186,3 +186,18 @@ describe('test hooks and privacy', () => {
     await a.db.close();
   });
 });
+
+test('the AI is asked for a time the rules missed, and not when they read everything', async () => {
+  const seen: string[] = [];
+  const ai: Interpreter = { interpret: async (message) => {
+    seen.push(message);
+    return { meaning: { date: '2026-12-23', slot: 'afternoon', wantsDelivery: true }, costInr: 0.01 };
+  } };
+  const t = await makeApp({ ai });
+  const c = await t.chat(makeNdr('CUSTOMER_NOT_REACHABLE'));
+  expect(await c.say('Tomorrow once the kids are at school')).toMatch(/Wednesday, 23 Dec, afternoon/);
+  expect(seen).toEqual(['Tomorrow once the kids are at school']);
+  await c.say('Tomorrow evening please');
+  expect(seen).toHaveLength(1);
+  await t.db.close();
+});

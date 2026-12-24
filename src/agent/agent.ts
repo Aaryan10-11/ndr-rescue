@@ -198,7 +198,7 @@ export class Agent {
 
   // ---------------------------------------------------------------- understanding
 
-  /** Rules first. The AI is asked only when the rules find nothing or several things at once. */
+  /** Rules first. The AI is asked only when the rules find nothing, several things at once, or a day without a time. */
   private async understand(c: Conversation, text: string): Promise<Meaning> {
     const today = indiaDate(this.o.clock.now());
     const collecting = c.state.topic === 'address' && c.state.status !== 'done';
@@ -206,7 +206,9 @@ export class Agent {
     // While an address is being collected the text stays on our server.
     if (!this.o.ai || c.handled_by === 'human' || m.optOut || m.address || collecting || isPlainYesNo(text, m)) return m;
     const found = [m.date || m.slot, m.wantsReturn, m.wantsPrepaid, m.abuse, m.offTopic, m.discount, m.human].filter(Boolean).length;
-    if (found === 1) return m;
+    // "Tomorrow, once the kids are at school": the rules know the day but may have missed the time.
+    const timeMissing = Boolean(m.date) && !m.slot && text.trim().split(/\s+/).length > 2;
+    if (found === 1 && !timeMissing) return m;
 
     const { name } = c.event.customer;
     const masked = maskPersonalData(text, { name, line1: c.event.address.line1 });
