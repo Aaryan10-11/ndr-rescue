@@ -11,6 +11,11 @@ export type Log = (entry: Record<string, unknown>) => void;
 export function createApp(log: Log): FastifyInstance {
   const app = Fastify({ logger: false, bodyLimit: 64 * 1024 });
 
+  app.addHook('onSend', async (_request, reply) => {
+    // The chat link is a secret, so it must not leak to other sites as a referrer.
+    reply.headers({ 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY' });
+  });
+
   app.addHook('onResponse', async (request, reply) => {
     log({ method: request.method, route: request.routeOptions.url ?? 'unknown', status: reply.statusCode, ms: Math.round(reply.elapsedTime) });
   });
