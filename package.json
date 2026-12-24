@@ -11,6 +11,7 @@
     "start": "tsx src/main.ts",
     "typecheck": "tsc --noEmit && tsc --noEmit -p web",
     "test": "vitest run",
+    "eval": "tsx scripts/eval.ts",
     "check:tms": "tsx --env-file=.env scripts/check-tms.ts",
     "check:hooks": "tsx --env-file=.env scripts/check-hooks.ts",
     "build": "vite build",

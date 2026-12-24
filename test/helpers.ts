@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import { Agent } from '../src/agent/agent.ts';
 import type { Interpreter } from '../src/ai/claude.ts';
+import { migrate } from '../src/db/db.ts';
 import { Jobs, type JobOptions } from '../src/jobs.ts';
 import { createApp } from '../src/server/app.ts';
 import { createAuth } from '../src/server/auth.ts';
@@ -102,7 +103,12 @@ function reply(status: number, body: unknown, headers: Record<string, string> = 
 }
 
 /** An empty, migrated database of its own for one test file. */
-export const freshDb = async () => new PGlite({ loadDataDir: new Blob([await readFile(process.env.TEST_DB!)]) });
+export const freshDb = async () => {
+  if (process.env.TEST_DB) return new PGlite({ loadDataDir: new Blob([await readFile(process.env.TEST_DB)]) });
+  const db = new PGlite(); // Outside the test run, as in `npm run eval`.
+  await migrate(db);
+  return db;
+};
 
 /** The whole agent on an in-memory database and a fake TMS. */
 export async function makeApp(options: { now?: string; ai?: Interpreter; config?: Partial<JobOptions['config']> } = {}) {
@@ -116,7 +122,7 @@ export async function makeApp(options: { now?: string; ai?: Interpreter; config?
   chatRoutes(app, db, agent);
   const auth = createAuth('desk-password', 'test-secret');
   auth.routes(app);
-  consoleRoutes(app, { db, agent, requireLogin: auth.requireLogin, whatsappInrPerTemplate: 0.15 });
+  consoleRoutes(app, { db, agent, requireLogin: auth.requireLogin, whatsappInrPerMessage: 0.115 });
   const jobs = new Jobs({ db, clock, agent, tenants, pilotId: Tenants.idFor('key'),
     config: { optOutBy: 'phone', outreachMaxAgeHours: 48, outreachPerHour: 300, reminderMinutes: 120, deskMinutes: 120, ...options.config } });
   webhookRoute(app, 'hook-token', (awb) => jobs.onWebhook(awb), (entry) => logs.push(entry));

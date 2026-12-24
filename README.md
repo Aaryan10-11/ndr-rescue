@@ -5,6 +5,7 @@ what to do next, saves it in the TMS, and gives the difficult cases to the ops d
 
 - [Discovery note](docs/discovery.md)
 - [TMS behaviour we verified](docs/tms-findings.md)
+- [Evaluation: accuracy and cost per rescue](docs/evaluation.md)
 
 ## Run it
 
@@ -53,6 +54,7 @@ On when `EVAL_HOOKS=true`.
 
     npm run typecheck
     npm test
+    npm run eval           # scores the 300 pilot chats and the cost per rescue, offline
     npm run check:tms      # writes to throwaway failures in the sandbox
     npm run check:hooks    # five chats against a running server and the sandbox
 
