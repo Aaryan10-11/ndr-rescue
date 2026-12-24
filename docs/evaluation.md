@@ -1,6 +1,6 @@
 # Evaluation: accuracy and cost per rescue
 
-Run on 24 Dec 2026, with rules only unless a section says that Claude was used. Repeat it with `npm run eval` (about 10 seconds, no keys needed).
+Run on 24 Dec 2026, with rules only unless a section says that Claude was used. Repeat it with `python -m scripts.evaluate` (about 10 seconds, no keys needed).
 
 ## Result
 | | |
@@ -30,7 +30,7 @@ We wrote 100 chats with wordings that are not in the pilot chats, and committed 
 
 **Limits.** The raw first score was 74 of 100. Seven expected addresses were wrong in our own answer key: it left out "Opposite" or "Behind", which the agent keeps on purpose. The table uses the corrected key, which gives 80. We also wrote these chats ourselves, so real customers may score lower, and 40 chats is a small sample.
 
-Repeat it with `npm run eval -- unseen all`. The steps are separate commits.
+Repeat it with `python -m scripts.evaluate --unseen --all`. The steps are separate commits.
 
 ## With Claude
 The rules read every message first and ask Claude only when they are unsure. To test this fairly we went back to the rules from **before** any fixes, because today's rules already pass all 100 new chats.

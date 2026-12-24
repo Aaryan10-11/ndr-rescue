@@ -1,9 +1,13 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.postgres/
 node_modules/
-dist/
+pages/
 .env
 .env.*
 !.env.example
 *.log
-coverage/
-.data/
 .vercel/
+.data/
+dist/

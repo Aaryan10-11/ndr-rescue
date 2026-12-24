@@ -1,12 +1,16 @@
 # Secrets and local data never go into the image.
 .env
 .env.*
+.postgres
 .data
 .git
+.venv
+**/__pycache__
+.pytest_cache
 node_modules
+pages
 dist
-coverage
 docs
-test
+tests
 *.log
 .vercel
