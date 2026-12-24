@@ -30,7 +30,7 @@ Without `DATABASE_URL` the data is kept in `.data`. Without `ANTHROPIC_API_KEY` 
 |---|---|
 | `src/jobs.ts` | Reads the whole feed every 10 minutes, writes to the newest failures first, sends one reminder after 2 hours, gives silent chats to the desk 2 hours later, finishes interrupted TMS writes |
 | `src/agent/` | Reads the message with rules, decides in plain code, answers from fixed, reviewed texts in English, Hinglish, Hindi and Tamil |
-| `src/ai/` | Asks Claude only when the rules find nothing or several things. Names, numbers and addresses are removed first |
+| `src/ai/` | Asks Claude only when the rules find nothing, several things, or a day without a time. Names, numbers and addresses are removed first |
 | `src/tms/` | TMS client with rate limit and retries. Each write is saved before it is sent and keeps its idempotency key, so a lost response never books twice |
 | `src/server/` | Test hooks, customer chat, webhook, console API and login |
 | `web/` | Ops console and customer chat |
@@ -56,6 +56,7 @@ On when `EVAL_HOOKS=true`.
     npm test
     npm run eval           # scores the 300 pilot chats and the cost per rescue, offline
     npm run eval -- unseen all  # the same for our own 100 chats
+    npx tsx --env-file=.env scripts/eval.ts unseen all live  # with real Claude calls, about ₹0.20
     npm run check:tms      # writes to throwaway failures in the sandbox
     npm run check:hooks    # five chats against a running server and the sandbox
 

@@ -1,12 +1,13 @@
 # Evaluation: accuracy and cost per rescue
 
-Run on 24 Dec 2026 with rules only. No Claude calls were made. Repeat it with `npm run eval` (about 10 seconds, no keys needed).
+Run on 24 Dec 2026, with rules only unless a section says that Claude was used. Repeat it with `npm run eval` (about 10 seconds, no keys needed).
 
 ## Result
 | | |
 |---|---|
 | Correct outcome, pilot chats | **300 of 300**, but the rules were written with them |
-| Correct outcome, new wordings | **35 of 40** (87.5%), the best guide to real customers |
+| Correct outcome, new wordings | **35 of 40** (87.5%) with rules only |
+| The same with Claude, all 100 new chats | **90 of 100**, against 80 without it (rules from before any fixes) |
 | Cost per booked re-attempt | **₹1.12**, against Ritu's limit of ₹10 |
 | Double bookings, messages after STOP, promises of money | 0 |
 
@@ -30,6 +31,24 @@ We wrote 100 chats with wordings that are not in the pilot chats, and committed 
 **Limits.** The raw first score was 74 of 100. Seven expected addresses were wrong in our own answer key: it left out "Opposite" or "Behind", which the agent keeps on purpose. The table uses the corrected key, which gives 80. We also wrote these chats ourselves, so real customers may score lower, and 40 chats is a small sample.
 
 Repeat it with `npm run eval -- unseen all`. The steps are separate commits.
+
+## With Claude
+The rules read every message first and ask Claude only when they are unsure. To test this fairly we went back to the rules from **before** any fixes, because today's rules already pass all 100 new chats.
+
+| | Without Claude | With Claude | Also asking when the time is missing |
+|---|---|---|---|
+| Rules from before the fixes, all 100 | 80 | **90** | 94 |
+| ... of these, the 40 held back | 35 | 40 | 40 |
+| Today's rules, all 100 | 100 | 100 | 100 |
+| Today's rules, 300 pilot chats | 300 | not run | 300 |
+
+- **90 is the fair number.** We added the last column after seeing the misses: for "Tomorrow post lunch" the rules knew the day, thought they were done and did not ask Claude.
+- In the fair run Claude answered 26 questions and got 25 right. It could not read "hn" (yes). It also caught the mistyped opt-out.
+- When no time was given ("Try again tomorrow") it did not make one up.
+- **Claude does not help with addresses.** While we collect an address, the text stays on our server. 4 of the last 6 misses are addresses. One more is "before noon", which the rules read wrongly but with confidence. Today's rules handle all of these.
+- **Waiting time:** 1.3 seconds typical, 3.5 seconds at most. After 8 seconds we stop waiting, try once more, and then use the rules alone.
+
+This is one run of each, on chats we wrote ourselves. Claude's answers can differ a little from run to run.
 
 ## How a chat is scored
 Each chat runs through the real test hooks, agent and database, with a fake TMS that loses the response to every third write. A chat is correct only if all of this holds:
@@ -88,12 +107,12 @@ In the samples only 7% never answer. In real life it will be more. A booked chat
 
 The cost reaches ₹10 only if fewer than about 2.3% are rescued. One return costs the brand ₹150 to ₹200.
 
-### What a Claude key would add
-The agent would have asked Claude about 14 of the 499 customer messages. With the length limit we set, one question costs at most about ₹0.10. That adds about ₹0.01 per booked re-attempt. This is a calculation, not a measurement.
+### What Claude adds
+Measured with claude-haiku-5-5: **₹0.009 to ₹0.014 per question**. In the 300 pilot chats the agent asked 14 questions for ₹0.13, so the cost per booked re-attempt stays at ₹1.12.
 
 ## Not included
 - **Desk time.** The cost covers AI and messages only. Time spent by the desk on hard cases will probably cost more than both.
 - **Delivery.** A rescue here is a booked re-attempt. If 70% of them are delivered, the target, the cost per delivered parcel is ₹1.59.
 - **Tax, WhatsApp provider fees, hosting,** and Meta's 1,000 free replies per month for each phone number.
 - **Marketing price.** If Meta classed our first message as marketing, that message would cost ₹0.8631. The texts must stay about the delivery.
-- **Claude's own accuracy.** It has not been tested yet.
+- **Claude on real customer messages.** We tested it only on the pilot chats and our own.
