@@ -1,7 +1,7 @@
 import { realClock, type Clock } from './clock.ts';
 import { TmsRejected, TmsUnavailable } from './errors.ts';
 import { RateLimiter, type Priority } from './rate-limiter.ts';
-import type { NdrEvent, NdrPage, Pincode, Shipment, ShipmentState, WriteCommand } from './types.ts';
+import type { NdrEvent, NdrPage, Pincode, ReasonCode, Shipment, ShipmentState, WriteCommand } from './types.ts';
 
 export interface TmsClientOptions {
   baseUrl: string;
@@ -52,12 +52,17 @@ export class TmsClient {
     return result.data[0] ?? null;
   }
 
-  getShipment(awb: string): Promise<Shipment> {
-    return this.request('GET', `/v1/shipments/${encodeURIComponent(awb)}`, { route: '/v1/shipments/:awb' });
+  getShipment(awb: string, priority: Priority = 'live'): Promise<Shipment> {
+    return this.request('GET', `/v1/shipments/${encodeURIComponent(awb)}`, { route: '/v1/shipments/:awb', priority });
   }
 
   getPincode(pincode: string): Promise<Pincode> {
     return this.request('GET', `/v1/pincodes/${encodeURIComponent(pincode)}`, { route: '/v1/pincodes/:pincode' });
+  }
+
+  /** Sandbox only: makes a failed delivery to try the agent with. */
+  createSandboxNdr(input: { reason_code: ReasonCode; language: string; customer_name: string }): Promise<{ awb: string }> {
+    return this.request('POST', '/v1/sandbox/ndr', { route: '/v1/sandbox/ndr', body: input });
   }
 
   /** The key is required: without it, a retry could book a delivery twice. */

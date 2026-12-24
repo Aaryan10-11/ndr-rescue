@@ -7,9 +7,12 @@
     "node": ">=22"
   },
   "scripts": {
+    "dev": "tsx watch --env-file=.env src/main.ts",
+    "start": "tsx src/main.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "check:tms": "tsx --env-file=.env scripts/check-tms.ts"
+    "check:tms": "tsx --env-file=.env scripts/check-tms.ts",
+    "check:hooks": "tsx --env-file=.env scripts/check-hooks.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",

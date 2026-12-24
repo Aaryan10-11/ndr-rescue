@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS ndrs (
   attempted_at  TIMESTAMPTZ NOT NULL,
   event         JSONB NOT NULL,
   first_seen_at TIMESTAMPTZ NOT NULL,
+  skipped       BOOLEAN NOT NULL DEFAULT FALSE, -- Already handled in the TMS, so we do not write to the customer.
   PRIMARY KEY (tenant_id, ndr_id)
 );
 
@@ -57,6 +58,7 @@ CREATE TABLE IF NOT EXISTS conversations (
   resolved_at      TIMESTAMPTZ,
   UNIQUE (tenant_id, ndr_id)
 );
+CREATE INDEX IF NOT EXISTS ndrs_recent ON ndrs (tenant_id, attempted_at DESC);
 CREATE INDEX IF NOT EXISTS conversations_recent ON conversations (tenant_id, last_message_at DESC);
 
 CREATE TABLE IF NOT EXISTS messages (

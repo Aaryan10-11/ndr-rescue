@@ -110,7 +110,7 @@ export class Agent {
   finishSaving(id: string): Promise<string[]> {
     return this.inOrder(id, async () => {
       const c = await this.load(id);
-      return c?.state.status === 'saving' && c.handled_by === 'agent' ? this.execute(c, true) : [];
+      return c?.state.status === 'saving' ? this.execute(c, true) : [];
     });
   }
 
@@ -157,6 +157,32 @@ export class Agent {
       if (await this.isOptedOut(c.tenant_id, c.opt_out_scope)) return 'opted_out';
       await this.deliver(c, 'human', text);
       return 'sent';
+    });
+  }
+
+  /** A person on the desk records what they agreed. The one-outcome rule still applies. */
+  saveAsHuman(id: string, command: Extract<WriteCommand, { action: 'reattempt' | 'rto' }>): Promise<'saved' | 'saving' | 'busy' | 'conflict' | 'not_taken_over' | { rejected: string }> {
+    return this.inOrder(id, async () => {
+      const c = await this.load(id);
+      if (c?.handled_by !== 'human') return 'not_taken_over';
+      if (c.outcome === 'reattempt' || c.outcome === 'rto') return 'conflict';
+      if (c.state.status === 'saving') return 'busy';
+      const before = c.state.status;
+      // Saved before the call, like the agent's own writes, so the sweeper can finish it after a crash.
+      c.state.proposal = { number: ++c.state.proposals, commands: [command] };
+      c.state.status = 'saving';
+      await this.save(c);
+      const { writeBack } = await this.o.tmsFor(c.tenant_id);
+      const result = await writeBack.execute({ ndrId: c.ndr_id, awb: c.awb, decisionId: `${c.id}:${c.state.proposal.number}`, command });
+      if (result.status === 'pending') return 'saving';
+      delete c.state.proposal;
+      if (result.status === 'succeeded') {
+        await this.recordOutcome(c, command);
+        return 'saved';
+      }
+      c.state.status = before;
+      await this.save(c);
+      return result.status === 'conflict' ? 'conflict' : { rejected: result.code };
     });
   }
 
@@ -245,14 +271,7 @@ export class Agent {
         return this.send(c, [...say, ...await this.recover(c, command, result.code, context)]);
       }
       proposal.commands.shift();
-      const detail = command.action === 'reattempt' ? `${command.payload.date} ${command.payload.slot}` : '';
-      await this.addEvent(c.tenant_id, c.ndr_id, WRITE_EVENT[command.action], detail);
-      say.push(markSaved(c.state, command));
-      if (command.action === 'reattempt' || command.action === 'rto') {
-        c.outcome = command.action;
-        await this.o.db.query('UPDATE conversations SET outcome = $2, resolved_at = $3, needs_human = NULL WHERE id = $1', [c.id, command.action, this.now()]);
-      }
-      await this.save(c);
+      say.push(await this.recordOutcome(c, command));
     }
     if ((c.state as State).status !== 'done') {
       const next = await nextStep(c.state, context); // The address is fixed; now book the delivery.
@@ -260,6 +279,19 @@ export class Agent {
     }
     await this.save(c);
     return this.send(c, say);
+  }
+
+  /** The TMS has accepted a write: add it to the timeline and close the case if it was the final outcome. */
+  private async recordOutcome(c: Conversation, command: WriteCommand): Promise<Say> {
+    const detail = command.action === 'reattempt' ? `${command.payload.date} ${command.payload.slot}` : '';
+    await this.addEvent(c.tenant_id, c.ndr_id, WRITE_EVENT[command.action], detail);
+    const say = markSaved(c.state, command);
+    if (command.action === 'reattempt' || command.action === 'rto') {
+      c.outcome = command.action;
+      await this.o.db.query('UPDATE conversations SET outcome = $2, resolved_at = $3, needs_human = NULL WHERE id = $1', [c.id, command.action, this.now()]);
+    }
+    await this.save(c);
+    return say;
   }
 
   /** The TMS said no. Ask for the part it did not accept, or give it to a person. */
@@ -301,9 +333,9 @@ export class Agent {
 
   // ---------------------------------------------------------------- storage and sending
 
-  /** The only way the agent sends normal messages. Checks the opt-out list every time. */
+  /** The only way the agent sends normal messages. Silent after STOP and while a person has the chat. */
   private async send(c: Conversation, say: Say[]): Promise<string[]> {
-    if (!say.length || await this.isOptedOut(c.tenant_id, c.opt_out_scope)) return [];
+    if (!say.length || c.handled_by === 'human' || await this.isOptedOut(c.tenant_id, c.opt_out_scope)) return [];
     const text = say.map((s) => render(c.language, s)).join('\n');
     await this.deliver(c, 'agent', text);
     return [text];
