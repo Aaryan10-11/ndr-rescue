@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { addDays, dateProblem, indiaDate, SLOTS } from '../../src/agent/dates.ts';
+import { deliveryChoices } from './dates.ts';
 import { api, useLive, type ApiError } from './api.ts';
 import { calendarDay, day, detail, EVENT, LANGUAGE, REASON, rupees, STATUS, time } from './labels.ts';
 
@@ -89,9 +89,7 @@ export function ConversationView({ id }: { id: string }) {
 
 /** What the desk agreed with the customer. Both choices are final, so the return asks twice. */
 function Outcome({ busy, saving, onSave }: { busy: boolean; saving: boolean; onSave: (body: object) => void }) {
-  const now = Date.now(), today = indiaDate(now);
-  const choices = [0, 1, 2, 3].map((n) => addDays(today, n))
-    .flatMap((date) => SLOTS.filter((slot) => !dateProblem(date, slot, now)).map((slot) => ({ date, slot })));
+  const choices = deliveryChoices(Date.now());
   const [choice, setChoice] = useState(''), [returning, setReturning] = useState(false);
   if (saving) return <div className="outcome"><h2>Record the outcome</h2><p className="muted">Saving to the TMS. This retries by itself.</p></div>;
   return (

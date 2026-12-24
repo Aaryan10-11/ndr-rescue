@@ -1,23 +1,26 @@
 # Hosting
 
-**Choice: Vercel, free Hobby plan, with a free Neon Postgres and a free scheduler.** Nothing is deployed yet.
+**Choice: Vercel, free Hobby plan, with a free Neon Postgres and a free scheduler.** Live at <https://ndr-rescue-ten.vercel.app/>.
 
 ## How it runs on Vercel
 
-Vercel runs code only while it answers a request, and it can run several copies at once. This changes three things:
+Vercel runs code only while it answers a request, and it can run several copies at once. This changes two things:
 
 | On a normal server | On Vercel |
 |---|---|
 | Timers read the feed, send first messages and reminders, and finish TMS writes | [cron-job.org](https://cron-job.org) calls `POST /api/jobs/run`. Vercel's own free scheduler runs only once a day |
-| One process keeps the messages of a chat in order | A lock row in Postgres does it for all copies (`src/db/lock.ts`) |
-| The server sends the web pages | Vercel sends them. Only `/api` and `/healthz` reach our code (`src/vercel.ts`) |
+| One process keeps the messages of a chat in order | A lock row in Postgres does it for all copies (`Database.lock` in `app/database.py`) |
 
-`npm run build:vercel` packs everything into `.vercel/output`. Vercel runs it after every push to GitHub (`vercel.json`).
+After every push to `main` Vercel builds the web pages with `npm run build`, installs `requirements.txt`, and starts
+`app/main.py` (`vercel.json`). The Python app sends the web pages too, as on any other server.
 
 ## Limits to know
 
-- **First messages and reminders can come up to about 20 minutes late** by day: 15 for the scheduler, the rest for reading
-  the feed. The brief asks for first contact within 30 minutes. A person who writes gets an answer at once.
+- **A scheduled run is short.** Vercel stops Python code once it has answered, and cron-job.org waits only 30 seconds. So one run
+  works for up to 25 seconds, reads the 8 newest pages of the feed and handles up to 10 customers.
+  The next run takes the next customers. Failures further back in the feed are not read.
+- **First messages and reminders can come about 15 to 20 minutes late** by day, and later when more than 10
+  customers wait. The brief asks for first contact within 30 minutes. A person who writes gets an answer at once.
 - **The Hobby plan is for "personal or non-commercial use"** ([terms](https://vercel.com/legal/terms)). That fits a competition
   entry. A real Dellivery pilot needs Vercel Pro ($20 per user per month) or a normal server.
 - **Going over a free limit stops the app.** Vercel pauses the project for up to 30 days. Neon stops the database until next month.
@@ -26,14 +29,17 @@ Vercel runs code only while it answers a request, and it can run several copies 
 
 ### Will the free limits last?
 
-A busy scheduler run (2,014 failures in the feed, 27 first messages) took 182 seconds and 1.5 seconds of CPU here. With the
-schedule below that is about 1,950 runs in a 31-day month:
+Measured on our own computer: starting the Python app takes 2.6 seconds of CPU, and a scheduler run with 10 first messages
+takes 1 second. Vercel usually has to start the app again for each run. With the schedule below that is about 1,950 runs in a
+31-day month:
 
 | Free limit per month | Scheduler, estimated | Left for visitors |
 |---|---|---|
-| Vercel CPU: 4 hours | 0.8 hours | 3.2 hours |
-| Vercel memory: 360 GB-hours | about 200, at 2 GB per run | 160, or 80 hours of requests |
+| Vercel CPU: 4 hours | 2 hours at most | 2 hours |
+| Vercel memory: 360 GB-hours | about 30, at 2 GB for up to 28 seconds | 330, or 165 hours of requests |
 | Neon compute: 100 CU-hours | about 65 (it stays awake 5 minutes after each run) | 35, or 140 hours of use |
+
+The Claude library alone needs 5 more seconds to load, so the app loads it only when it first asks Claude. That one reply is slower.
 
 Neon is the tightest. A run every 5 minutes, or all night, would use it up before the month ends. An open console also keeps
 it awake, so close the tab when you are done.
@@ -57,14 +63,8 @@ it awake, so close the tab when you are done.
    | `OPT_OUT_BY` | `shipment` (all sandbox failures share one phone number) |
    | `OUTREACH_PER_HOUR` | `0` until the checks below pass, then `30` |
 
-   This prints one random text: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`
-4. **Deploy.** Press Deploy. If Vercel does not accept the packed folder from its own build, upload it from here instead.
-   Only the packed app is sent, no source files and no `.env`:
-
-       npx vercel link
-       npm run build:vercel
-       npx vercel deploy --prebuilt --prod
-
+   This prints one random text: `python -c "import secrets; print(secrets.token_hex(32))"`
+4. **Deploy.** Press Deploy.
 5. **Scheduler.** On cron-job.org create two jobs. Both send a `POST` to `https://<address>/api/jobs/run` with the header
    `Authorization: Bearer <JOBS_TOKEN>`, in the time zone Asia/Kolkata:
 
@@ -81,7 +81,7 @@ it awake, so close the tab when you are done.
 3. Play five chats through the test hooks:
 
        $env:APP_URL = "https://<address>"
-       npm run check:hooks
+       python -m scripts.check_hooks
 
 4. Log in to the console, create a test failure, and answer it from a phone.
 5. In cron-job.org press "Test run". The answer must be 202.
@@ -112,29 +112,25 @@ no opt-out is lost.
 
 ## What we tested on our own computer (24 December 2026)
 
-Two copies of the packed Vercel function, on Node 24 with Postgres 18, against the real TMS sandbox:
+The Python app on Python 3.14 with Postgres 18, against the real TMS sandbox:
 
 | Test | Result |
 |---|---|
-| Both copies start at the same moment on an empty database | Both healthy in 0.6 seconds |
-| Five chats through the test hooks | All correct in the TMS |
-| Both copies get "yes" at the same moment | Booked once |
-| One copy killed after "tomorrow evening", customer says "yes" to the other | Booked once |
-| Customer said STOP, copy killed, customer writes again | No reply |
-| Database goes away and comes back | 500, then healthy again without a restart |
-| `JOBS_TOKEN` missing | 503, and the log names the missing setting |
+| Two copies start at the same moment on an empty database | Both healthy |
+| Five chats through the test hooks, on one copy | All correct in the TMS |
+| The same five chats on both copies at once, with one TMS key | 9 of 10. One request timed out while it waited for the limit of 30 a minute |
+| Two copies get "yes" four times at the same moment | Booked once |
+| One copy killed while it handles "yes" to a return, the customer repeats "yes" to the other | One return, confirmed after 20 seconds |
+| Vercel settings on (`VERCEL=1`): pages, five chats, scheduler run | All correct, scheduler 202 |
 | Scheduler without the token | 401, and nothing runs |
-| Scheduler run on an empty database, 2,014 failures in the feed | All stored, and the 3 newest customers contacted, in 124 seconds |
-| Five chats on one copy while the other runs the jobs | All correct in the TMS |
+| `vercel build` on Linux | Builds the pages and the app, and the built app loads |
+| Docker image with its own Postgres, five chats | All correct in the TMS |
 
-The Docker image passed the same chat, kill, STOP and database tests.
-
-Not tested: Vercel, Neon and cron-job.org themselves, because there are no accounts yet. We imitated Vercel's routing with
-a small local server. Also not tested: Neon's connection pooler, and the exact `node:24-alpine` base image.
+Not tested yet: the Python version on Vercel itself.
 
 ## Sources
 
 [Vercel cron limits](https://vercel.com/docs/cron-jobs/usage-and-pricing), [Vercel Hobby](https://vercel.com/docs/plans/hobby),
-[Vercel build output](https://vercel.com/docs/build-output-api), [Neon plans](https://neon.com/docs/introduction/plans),
+[Vercel Python](https://vercel.com/docs/functions/runtimes/python), [Neon plans](https://neon.com/docs/introduction/plans),
 [cron-job.org](https://cron-job.org/en/faq/), [Railway](https://docs.railway.com/pricing/plans), [Render](https://render.com/pricing),
 [Fly.io](https://docs.fly.io/about/pricing)

@@ -10,33 +10,44 @@ what to do next, saves it in the TMS, and gives the difficult cases to the ops d
 
 ## Run it
 
-Needs Node 22+. Copy `.env.example` to `.env`, then set `TMS_API_KEY` and `CONSOLE_PASSWORD`.
+Needs Python 3.14 and Node 22+ (Node only builds the web pages). Copy `.env.example` to `.env`, then set `TMS_API_KEY`,
+`CONSOLE_PASSWORD` and `APP_SECRET`. These commands are for Windows PowerShell:
 
+    python -m venv .venv
+    .venv\Scripts\Activate.ps1
+    pip install -r requirements-dev.txt
     npm install
     npm run build
-    npm run dev
+    python run_local.py
 
 Open http://localhost:3000 and log in. "New test failure" creates a failed delivery in the sandbox. "Open the customer's
 chat" lets you answer as the customer. No real WhatsApp message is ever sent.
 
-Without `DATABASE_URL` the data is kept in `.data`. Without `ANTHROPIC_API_KEY` the agent uses its rules only.
+Without `DATABASE_URL`, `run_local.py` starts its own Postgres in `.postgres`. This needs Postgres installed. Without
+`ANTHROPIC_API_KEY` the agent uses its rules only.
 
-`docker compose up --build` runs the production setup instead, with a real Postgres, on http://localhost:3100.
+`docker compose up --build` runs the production setup instead, with its own Postgres, on http://localhost:3100.
 
 ## How it works
 
-    TMS feed, webhook ─> jobs.ts ─> agent.ts <─> customer chat
+The server is Python (FastAPI, asyncpg, httpx). The web pages are a small React app.
+
+    TMS feed, webhook ─> jobs.py ─> agent.py <─> customer chat
                                       │   └────> ops console
-                                      └─> write-back.ts ─> TMS
+                                      └─> write_back.py ─> TMS
 
 | Part | What it does |
 |---|---|
-| `src/jobs.ts` | Reads the whole feed every 10 minutes, writes to the newest failures first, sends one reminder after 2 hours, gives silent chats to the desk 2 hours later, finishes interrupted TMS writes |
-| `src/agent/` | Reads the message with rules, decides in plain code, answers from fixed, reviewed texts in English, Hinglish, Hindi and Tamil |
-| `src/ai/` | Asks Claude only when the rules find nothing, several things, or a day without a time. Names, numbers and addresses are removed first |
-| `src/tms/` | TMS client with rate limit and retries. Each write is saved before it is sent and keeps its idempotency key, so a lost response never books twice |
-| `src/server/` | Test hooks, customer chat, webhook, console API and login. `start.ts` builds the app for both ways of running it: `src/main.ts` as a server with timers, `src/vercel.ts` on Vercel, where a scheduler starts the jobs |
+| `app/jobs.py` | Reads the whole feed every 10 minutes, writes to the newest failures first, sends one reminder after 2 hours, gives silent chats to the desk 2 hours later, finishes interrupted TMS writes |
+| `app/agent/` | `understand.py` reads the message with rules, `decide.py` picks the next step, `replies.py` answers from fixed, reviewed texts in English, Hinglish, Hindi and Tamil. `agent.py` runs the three in order |
+| `app/ai/` | Asks Claude only when the rules find nothing, several things, or a day without a time. Names, numbers and addresses are removed first |
+| `app/tms/` | TMS client with rate limit and retries. Each write is saved before it is sent and keeps its idempotency key, so a lost response never books twice |
+| `app/server/` | Test hooks, customer chat, webhook, console API and login. `app.py` puts all parts together |
+| `app/database.py`, `app/schema.sql` | Postgres connection, tables and the lock for each chat |
 | `web/` | Ops console and customer chat |
+
+The first version of the server was in TypeScript. We rewrote it in Python and compared both on 1,000 chats: 999 were
+identical. In the last one the old version asked a customer to confirm twice, and the new one books at once.
 
 ## Rules the code enforces
 
@@ -56,12 +67,12 @@ On when `EVAL_HOOKS=true`.
 
 ## Checks
 
-    npm run typecheck
-    npm test
-    npm run eval           # scores the 300 pilot chats and the cost per rescue, offline
-    npm run eval -- unseen all  # the same for our own 100 chats
-    npx tsx --env-file=.env scripts/eval.ts unseen all live  # with real Claude calls, about ₹0.20
-    npm run check:tms      # writes to throwaway failures in the sandbox
-    npm run check:hooks    # five chats against a running server and the sandbox
+    python -m pytest
+    python -m scripts.evaluate                       # scores the 300 pilot chats and the cost per rescue, offline
+    python -m scripts.evaluate --unseen --all        # the same for our own 100 chats
+    python -m scripts.evaluate --unseen --all --live # with real Claude calls, about ₹0.20
+    python -m scripts.check_tms                      # writes to throwaway failures in the sandbox
+    python -m scripts.check_hooks                    # five chats against a running server and the sandbox
+    npm run typecheck                                # the web pages
 
-`npm test` also plays all 300 pilot conversations and our own 100 with every third TMS response lost.
+The tests also play all 300 pilot conversations and our own 100 with every third TMS response lost.

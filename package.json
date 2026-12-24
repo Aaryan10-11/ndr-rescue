@@ -1,5 +1,5 @@
 {
-  "name": "ndr-rescue",
+  "name": "ndr-rescue-web",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -7,37 +7,19 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev": "tsx watch --env-file=.env src/main.ts",
-    "start": "tsx src/main.ts",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p web",
-    "test": "vitest run",
-    "eval": "tsx scripts/eval.ts",
-    "check:tms": "tsx --env-file=.env scripts/check-tms.ts",
-    "check:hooks": "tsx --env-file=.env scripts/check-hooks.ts",
-    "build": "vite build",
-    "build:vercel": "vite build && tsx scripts/build-vercel.ts",
-    "dev:web": "vite"
+    "dev": "vite",
+    "typecheck": "tsc --noEmit -p web",
+    "build": "vite build"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.25.0",
-    "@electric-sql/pglite": "^0.6.4",
-    "@fastify/static": "^11.0.0",
-    "@vercel/functions": "^4.0.8",
-    "fastify": "^5.12.10",
-    "pg": "^8.23.1",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "tsx": "^4.23.16"
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@types/node": "^26.6.12",
-    "@types/pg": "^8.23.1",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
-    "esbuild": "^0.28.2",
     "typescript": "^7.1.2",
-    "vite": "^8.4.6",
-    "vitest": "^5.1.2"
+    "vite": "^8.4.6"
   }
 }
