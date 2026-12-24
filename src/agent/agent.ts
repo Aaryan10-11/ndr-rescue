@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Interpreter } from '../ai/claude.ts';
 import { maskPersonalData } from '../ai/mask.ts';
 import type { Db } from '../db/db.ts';
+import { withLock } from '../db/lock.ts';
 import type { TmsClient } from '../tms/client.ts';
 import type { Clock } from '../tms/clock.ts';
 import { TmsUnavailable } from '../tms/errors.ts';
@@ -375,9 +376,10 @@ export class Agent {
 
   private now() { return new Date(this.o.clock.now()).toISOString(); }
 
-  /** Messages in one conversation are handled one at a time. */
+  /** Messages in one conversation are handled one at a time, in order here and across copies of the app. */
   private inOrder<T>(key: string, work: () => Promise<T>): Promise<T> {
-    const result = (this.queues.get(key) ?? Promise.resolve()).then(work, work);
+    const locked = () => withLock(this.o.db, key, work);
+    const result = (this.queues.get(key) ?? Promise.resolve()).then(locked, locked);
     const settled = result.catch(() => {}).then(() => { if (this.queues.get(key) === settled) this.queues.delete(key); });
     this.queues.set(key, settled);
     return result;

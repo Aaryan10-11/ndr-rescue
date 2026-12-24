@@ -97,3 +97,10 @@ CREATE TABLE IF NOT EXISTS tenant_keys (
   tenant_id  TEXT PRIMARY KEY,
   sealed_key TEXT NOT NULL
 );
+
+-- One copy of the app at a time per conversation. See lock.ts.
+CREATE TABLE IF NOT EXISTS locks (
+  name       TEXT PRIMARY KEY,
+  holder     TEXT NOT NULL,
+  expires_at TIMESTAMPTZ NOT NULL
+);

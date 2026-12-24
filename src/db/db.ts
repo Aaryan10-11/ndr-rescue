@@ -5,9 +5,11 @@ export interface Db {
   query<T>(sql: string, params?: unknown[]): Promise<{ rows: T[] }>;
 }
 
-/** Runs one statement at a time because pg and PGlite differ on multi-statement queries. */
+/**
+ * Runs schema.sql as one statement, all or nothing. The lock makes copies that start together take turns:
+ * without it Postgres can fail when two create the same table.
+ */
 export async function migrate(db: Db): Promise<void> {
   const sql = await readFile(new URL('./schema.sql', import.meta.url), 'utf8');
-  const statements = sql.replace(/^\s*--.*$/gm, '').split(';').map((s) => s.trim()).filter(Boolean);
-  for (const statement of statements) await db.query(statement);
+  await db.query(`DO $migrate$ BEGIN PERFORM pg_advisory_xact_lock(7201);\n${sql}\nEND $migrate$`);
 }

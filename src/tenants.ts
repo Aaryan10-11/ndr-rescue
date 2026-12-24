@@ -42,7 +42,7 @@ export class Tenants {
       [Tenants.idFor(apiKey), seal(apiKey, this.appSecret)]);
   }
 
-  /** Loads remembered keys at startup. */
+  /** Loads all remembered keys. */
   async restore(): Promise<void> {
     if (!this.appSecret) return;
     const { rows } = await this.db.query<{ sealed_key: string }>('SELECT sealed_key FROM tenant_keys');
@@ -53,6 +53,7 @@ export class Tenants {
   }
 
   find = async (tenantId: string): Promise<Tms> => {
+    if (!this.connections.has(tenantId)) await this.restore(); // Another copy of the app may have received this key.
     const tms = this.connections.get(tenantId);
     if (!tms) throw new Error('No TMS key for this tenant');
     return tms;
