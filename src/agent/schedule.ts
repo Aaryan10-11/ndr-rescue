@@ -8,9 +8,9 @@ const NEGATIVE = matcher("not|no|never|cannot|cant|wont|don't|dont|can't|won't|i
 const PAST = matcher('was|were|yesterday|missed|tha|thi|thaa|gaya|gayi|aaya|aaye|था|थी|थे|गया|आया|आए', 'நேற்று');
 
 const SLOT_WORDS: [Slot, RegExp][] = [
-  ['morning', matcher('morning|subah|subha|savere|सुबह|सवेरे|kaalai|kalai', 'காலை')],
-  ['afternoon', matcher('afternoon|noon|dopahar|dophar|dupahar|दोपहर|madhiyam|mathiyam', 'மதிய|பிற்பகல்')],
-  ['evening', matcher('evening|eve|shaam|sham|शाम|रात|night|tonight|raat|maalai|malai', 'மாலை|இரவு|சாயங்கால')],
+  ['morning', matcher('before (?:noon|lunch)|(?:dopahar|lunch) se pehle|morning|subah|subha|savere|सुबह|सवेरे|kaalai|kalai', 'காலை')],
+  ['afternoon', matcher('(?:after|post) lunch|lunch ke baad|afternoon|noon|dopahar|dophar|dupahar|दोपहर|madhiyam|mathiyam', 'மதிய|பிற்பகல்')],
+  ['evening', matcher('evening|eve|shaam|sham|shyam|sa+yan(?:galam|dh?iram|th?iram)|शाम|रात|night|tonight|raat|maalai|malai', 'மாலை|இரவு|சாயங்கால|சாயந்திர|சாயந்தர')],
 ];
 const ANY_SLOT = matcher("any ?time|whenever|kabhi bhi|kisi bhi (?:time|samay)|कभी भी|किसी भी समय|eppo venalum", 'எப்போது வேண்டுமானாலும்|எந்த நேரமும்');
 
@@ -27,7 +27,7 @@ const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', '
 const COUNT: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, ek: 1, do: 2, teen: 3, char: 4, 'एक': 1, 'दो': 2, 'तीन': 3, 'चार': 4 };
 
 const DAY_AFTER = matcher('day after(?: tomorrow| tmrw)?|overmorrow|parso|parson|parsoon|परसों|परसो|na+lai(?:k?ku)? maru ?na+l', 'நாளை ?மறு|நாளைக்கு ?மறு|மறுநாள்|நாளன்னைக்கு');
-const TOMORROW = matcher('tomorrow|tomorow|tommorow|tommorrow|tmrw|tmr|2moro|kal|कल|na+lai(?:k?ku)?|na+laikku', 'நாளை');
+const TOMORROW = matcher('tomorrow|tomorow|tommorow|tommorrow|tmrw|tmr|2moro|kal|kl|कल|na+lai(?:k?ku)?|na+laikku', 'நாளை');
 const TODAY = matcher('today|tonight|aaj|आज|indru|innaik?ku', 'இன்று|இன்றே|இன்னைக்கு');
 
 const DAY_WORD = 'kal|aaj|parso|subah|shaam|sham|dopahar|raat|कल|आज|परसों|सुबह|शाम|दोपहर|naalaikku|naalai|நாளை|இன்று|காலை|மாலை';
@@ -62,7 +62,7 @@ function findSlot(clause: string): Slot | undefined {
   const named = SLOT_WORDS.find(([, re]) => re.test(clause));
   if (named) return named[0];
   const time = clause.match(/(?<!\d)(\d{1,2})(?:[:.]\d\d)? ?(am|pm|a\.m|p\.m|baje|बजे|மணி|o'?clock)/iu)
-    ?? clause.match(/(?:after|before|by|around|at) (\d{1,2})(?!\d|\/|-|st|nd|rd|th)/i);
+    ?? clause.match(/\b(?:after|before|by|around|at) (\d{1,2})(?!\d|\/|-|st|nd|rd|th)/i);
   if (!time) return ANY_SLOT.test(clause) ? SLOTS[0] : undefined;
   let hour = Number(time[1]);
   // "7 baje ke baad" or "after 7" means after work, not breakfast.

@@ -17,7 +17,7 @@ export const PHONE = /(?<!\d)(?:\+?91[ -]?|0)?[6-9]\d{4}[ -]?\d{5}(?!\d)/g;
 
 const MARKER = matcher("flat|house|h ?no|plot|door|d ?no|block|tower|wing|villa|apartments?|apts?|society|sector|street|road|rd|lane|gali|galli|nagar|colony|cross|phase|layout|enclave|vihar|extension|extn|chowk|marg|mohalla|residency|heights|building|bldg|makaan|makan|quarters?|salai|theru",
   'मकान|फ्लैट|फ़्लैट|गली|सेक्टर|रोड|नगर|कॉलोनी|प्लॉट|मंज़िल|தெரு|நகர்|வீடு|வீட்டு எண்|பிளாட்|சாலை|குறுக்கு');
-const LEAD_IN = /^(?:(?:it'?s?|is|my|the|our|full|complete|new|correct|right|actual|address|addr|delivery|deliver|change|update|updated|to|please|sorry|yes|haan|this|sahi|poora|pura|naya|mera|hamara|yeh|ye|pata|hai|galat|wrong|not|yahan|at|पता|सही|पूरा|नया|मेरा|है|यह|गलत|ग़लत|முகவரி|சரியான|என்|புதிய|தவறு)(?![\p{L}\p{M}\p{N}'])|no(?! ?\d)(?!\p{L})|[:\-\s])+/iu;
+const LEAD_IN = /^(?:(?:one is|it'?s?|is|my|the|our|full|complete|new|correct|right|actual|address|addr|delivery|deliver|change|update|updated|to|please|sorry|yes|haan|this|sahi|poora|pura|naya|mera|hamara|yeh|ye|pata|hai|galat|wrong|not|yahan|at|पता|सही|पूरा|नया|मेरा|है|यह|गलत|ग़लत|முகவரி|சரியான|என்|புதிய|தவறு)(?![\p{L}\p{M}\p{N}'])|no(?! ?\d)(?!\p{L})|[:\-\s])+/iu;
 const CITIES: Record<string, string> = {
   mumbai: 'Mumbai', bombay: 'Mumbai', delhi: 'Delhi', 'new delhi': 'Delhi', bengaluru: 'Bengaluru', bangalore: 'Bengaluru',
   pune: 'Pune', lucknow: 'Lucknow', patna: 'Patna', jaipur: 'Jaipur', hyderabad: 'Hyderabad', chennai: 'Chennai', madras: 'Chennai', coimbatore: 'Coimbatore',
@@ -28,6 +28,8 @@ const CITY_BY_PIN: Record<string, string> = {
 export const cityForPincode = (pincode: string): string | undefined => CITY_BY_PIN[pincode.slice(0, 3)];
 
 const clean = (s: string) => s.replace(/\s+/g, ' ').replace(/^[\s,:;.\-]+|[\s,:;.\-]+$/g, '');
+/** "Please note it down" after an address is not part of the address. */
+const FILLER = matcher('(?:likh|note kar) (?:lo|lijiye|do)|note (?:it|this)(?: down)?|लिख (?:लो|लीजिए)');
 const isIntent = matcher("yes|no|ok|okay|haan|nahi|cancel|return|wait|stop|don't|dont|kya|why|what|who|हाँ|हां|नहीं|रद्द", 'ஆம்|இல்லை|ரத்து|\\?');
 
 export function parseAddress(input: string, context: AddressContext): AddressResult {
@@ -62,7 +64,7 @@ export function parseAddress(input: string, context: AddressContext): AddressRes
     text = text.replace(/no landmark|landmark (?:nahi|nahin|nhi|none|not)(?: hai)?/i, ',');
   }
   const named = !out.landmark && text.match(/(?:landmark|लैंडमार्क|லேண்ட்மார்க்)(?: ?(?:is|hai|है|:|-))* ?([^,.;।\n]+)/iu);
-  const after = !out.landmark && !named && text.match(/([^,.;।\n]+?) (?:(ke (?:paas|pas|bagal|nazdeek|najdik)|के (?:पास|बगल|नज़दीक|नजदीक)|அருகில்|பக்கத்தில்)|(ke (?:samne|saamne)|के सामने|எதிரில்)|(ke (?:peeche|piche|pichhe)|के पीछे|பின்னால்))/iu);
+  const after = !out.landmark && !named && text.match(/([^,.;।\n]+?) (?:(ke (?:paas|pass|pas|bagal|nazdeek|najdik)(?: (?:mein|me))?(?!\p{L})|के (?:पास|बगल|नज़दीक|नजदीक)(?: में)?|அருகில்|பக்கத்தில்)|(ke (?:samne|saamne)|के सामने|எதிரில்)|(ke (?:peeche|piche|pichhe)|के पीछे|பின்னால்))/iu);
   const before = !out.landmark && !named && !after && text.match(/(?<!\p{L})(near(?: to|by)?|next to|beside|close to|opposite|opp|behind|in front of) ([^,.;।\n]+)/iu);
   if (named) takeLandmark(named[0], named[1]!.replace(/^near /i, ''));
   else if (after) {
@@ -87,7 +89,7 @@ export function parseAddress(input: string, context: AddressContext): AddressRes
       if (city) { out.city = city; continue; }
       const hasNumber = /\d/.test(part), marked = MARKER.test(part);
       const starts = hasNumber && (marked || context.collecting) && !aboutTime(part);
-      const continues = run.length > 0 && !aboutTime(part) && !isIntent.test(part) && part.split(' ').length <= 6;
+      const continues = run.length > 0 && !aboutTime(part) && !isIntent.test(part) && !FILLER.test(part) && part.split(' ').length <= 6;
       if (starts || continues) run.push(part); else rest.push(raw);
     }
     const line = run.join(', ');
