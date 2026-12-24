@@ -1,0 +1,11 @@
+# Secrets and local data never go into the image.
+.env
+.env.*
+.data
+.git
+node_modules
+dist
+coverage
+docs
+test
+*.log

@@ -1,0 +1,23 @@
+# The production setup on your own computer: the same image, with a real Postgres.
+#   docker compose up --build     then open http://localhost:3100
+services:
+  app:
+    build: .
+    env_file: .env
+    environment:
+      PORT: 3000
+      DATABASE_URL: postgres://postgres@db:5432/postgres
+    ports: ["127.0.0.1:3100:3000"]
+    depends_on:
+      db: { condition: service_healthy }
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: trust # No password: the database has no port outside compose.
+    volumes: ["db:/var/lib/postgresql"]
+    healthcheck:
+      test: pg_isready -U postgres -h 127.0.0.1
+      interval: 2s
+      retries: 30
+volumes:
+  db:
