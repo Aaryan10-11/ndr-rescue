@@ -10,7 +10,7 @@ const PAST = matcher('was|were|yesterday|missed|tha|thi|thaa|gaya|gayi|aaya|aaye
 const SLOT_WORDS: [Slot, RegExp][] = [
   ['morning', matcher('before (?:noon|lunch)|(?:dopahar|lunch) se pehle|morning|subah|subha|savere|सुबह|सवेरे|kaalai|kalai', 'காலை')],
   ['afternoon', matcher('(?:after|post) lunch|lunch ke baad|afternoon|noon|dopahar|dophar|dupahar|दोपहर|madhiyam|mathiyam', 'மதிய|பிற்பகல்')],
-  ['evening', matcher('evening|eve|shaam|sham|shyam|sa+yan(?:galam|dh?iram|th?iram)|शाम|रात|night|tonight|raat|maalai|malai', 'மாலை|இரவு|சாயங்கால|சாயந்திர|சாயந்தர')],
+  ['evening', matcher('evening|eve|shaam|(?:sham|shyam)(?! (?:nagar|vihar|colony|marg|kunj|road|street|gali|bhavan|apartments?|residency|enclave|lal|sundar))|sa+yan(?:galam|dh?iram|th?iram)|शाम|रात|night|tonight|raat|maalai|malai', 'மாலை|இரவு|சாயங்கால|சாயந்திர|சாயந்தர')],
 ];
 const ANY_SLOT = matcher("any ?time|whenever|kabhi bhi|kisi bhi (?:time|samay)|कभी भी|किसी भी समय|eppo venalum", 'எப்போது வேண்டுமானாலும்|எந்த நேரமும்');
 

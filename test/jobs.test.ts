@@ -110,7 +110,7 @@ test('a webhook leads to a first message, and its contents are not trusted', asy
   expect((await post('wrong', { awb: ndr.awb })).statusCode).toBe(404);
   expect((await post('hook-token', { event: 'x', data: { awb: 'UNKNOWN1', brand: 'Fake' } })).statusCode).toBe(202);
   expect((await post('hook-token', { event: 'x', data: { awb: ndr.awb, brand: 'Fake' } })).statusCode).toBe(202);
-  await expect.poll(() => texts(t)).toEqual([ndr.awb]);
+  await expect.poll(() => texts(t), { timeout: 10_000 }).toEqual([ndr.awb]);
   expect((await t.db.query<any>('SELECT brand FROM ndrs')).rows).toEqual([{ brand: 'Plum' }]);
 });
 

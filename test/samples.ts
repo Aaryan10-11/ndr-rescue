@@ -1,10 +1,11 @@
 import { expect, test } from 'vitest';
 import { makeApp } from './helpers.ts';
-import { playSample, samples } from './play-sample.ts';
+import { playSample, samples as pilot, unseen } from './play-sample.ts';
 
 /** The samples are split over a few files so they run at the same time. */
-export const playSamples = (part: number, parts: number) => test(`sample conversations, part ${part} of ${parts}`, { timeout: 60_000 }, async () => {
-  expect(samples).toHaveLength(300);
+export const playSamples = (part: number, parts: number) => test(`pilot and new conversations, part ${part} of ${parts}`, { timeout: 60_000 }, async () => {
+  const samples = [...pilot, ...unseen];
+  expect(samples).toHaveLength(400);
   const app = await makeApp();
   app.tms.loseEveryNthWrite = 3;
   const failures: string[] = [];

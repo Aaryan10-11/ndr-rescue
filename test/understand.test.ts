@@ -92,3 +92,19 @@ test('a house number like 12/4 is not a date', () => {
   expect(parseAddress('Mera sahi pata: 12/4 Gandhi Nagar, Hanuman mandir ke paas, 226001', { collecting: true }))
     .toMatchObject({ line1: '12/4 Gandhi Nagar', landmark: 'Hanuman mandir', pincode: '226001' });
 });
+
+test('short flat numbers and street names are not times', () => {
+  const address = (text: string) => read(text, true);
+  expect(address('Flat 7, Shyam Nagar, near City Mall, 302015')).toMatchObject({ address: { line1: 'Flat 7, Shyam Nagar', landmark: 'City Mall' } });
+  expect(address('Flat 7, Shyam Nagar, near City Mall, 302015').slot).toBeUndefined();
+  expect(address('Flat 12 MG Road 560001, come at 5 pm tomorrow')).toMatchObject({ address: { line1: 'Flat 12 MG Road' }, date: '2026-12-25', slot: 'evening' });
+});
+
+// Close to the wordings added after scoring the 100 new chats, but with another meaning.
+test.each([
+  ['kal rehne do, parso subah aana', { wantsReturn: false, date: '2026-12-26', slot: 'morning' }],
+  ['main kal nahi lunga, parso shaam lunga', { wantsReturn: false, date: '2026-12-26', slot: 'evening' }],
+  ['கேன்சல் பண்ணாதீங்க', { wantsReturn: false, wantsDelivery: true }],
+  ['dopahar se pehle aana kal', { date: '2026-12-25', slot: 'morning' }],
+  ['msgs bhejna bnd kro', { optOut: true }],
+])('similar wording: %s', (text, expected) => expect(read(text)).toMatchObject(expected));

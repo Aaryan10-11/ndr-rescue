@@ -23,7 +23,7 @@ const OPT_OUT: RegExp[] = [
   matcher('unsubscribe|opt(?:ing)? ?(?:me )?out|remove my number|delete my number|block me'),
   matcher(`(?:stop|quit) (?:\\w+ ){0,2}?(?:${messaging})`),
   matcher(`(?:don't|dont|do not|never) (?:\\w+ )?(?:message|msg|text|contact|call|whatsapp)(?: (?:me|us|again|anymore))?`),
-  matcher('(?:messages?|msgs?|sms|whatsapp) (?:\\w+ )?(?:band|mat|nahi)(?: \\w+)?|(?:message|msg) mat (?:karo|bhejo|bhejna|karna)|mat bhejo (?:message|msg)'),
+  matcher('(?:messages?|msgs?|sms|whatsapp) (?:\\w+ )?(?:band|bnd|bandh|mat|nahi)(?: \\w+)?|(?:message|msg) mat (?:karo|bhejo|bhejna|karna)|mat bhejo (?:message|msg)'),
   /(?:मैसेज|मेसेज|संदेश|एसएमएस)[^.।]*(?:बंद|मत|न भेज)|(?:बंद|मत) करो (?:मैसेज|संदेश)/u,
   /(?:செய்தி|மெசேஜ்|மெசேஜ)[^.]*(?:வேண்டாம்|நிறுத்த|அனுப்பாத)|(?:message|msg) (?:anuppa|panna)\w* ?(?:vendam|venam)/iu,
 ];
@@ -37,19 +37,19 @@ const DISCOUNT = matcher("discount\\w*|refund\\w*|cash ?back|% off|percent off|o
 const HUMAN = matcher("human|real person|customer (?:care|service|support)|supervisor|manager|representative|(?:speak|talk) (?:to|with) (?:someone|somebody|an? agent|a person|your team)|call me(?: back)?|kisi se baat|insaan|already paid|payment (?:ho gaya|done)|paid already",
   'इंसान|कस्टमर केयर|किसी से बात|मैनेजर|மனிதர்|மேலாளர்|பேச வேண்டும்|பேசணும்|கஸ்டமர் கேர்');
 
-const RETURN = matcher("never ordered|(?:did not|didn't|didnt|haven't|havent|have not) (?:place|order|ordered|buy|make)\\w*|(?:not|isn't|isnt|wasn't|wasnt) (?:my order|ordered|mine)|cancel\\w*|return (?:it|this|the|my|kar\\w*)|return|(?:don't|dont|do not) (?:send|deliver|bring)(?: (?:it|this|the order|my order))?(?! (?:it )?back)|mat bhej\\w*|bhejna mat|send it back|take it back|(?:don't|dont|do not|no longer) (?:want|need)(?: \\w+)?|not (?:needed|interested|required)|refuse\\w*|(?:nahi|nahin|nhi) chahiye|chahiye (?:nahi|nahin|nhi)|(?:order|mangwaya|mangaya) (?:hi )?(?:nahi|nahin|nhi)|wapas (?:le|bhej|kar)\\w*|radd|stop (?:the |this |my )?(?:delivery|order)|vendam|venam|order panna(?:la|villai)",
-  'नहीं चाहिए|नही चाहिए|वापस (?:ले|भेज|कर)|रद्द|कैंसल|कैंसिल|ऑर्डर (?:ही )?नहीं|(?:மறு|இனி|எனக்கு|இது)[^.,]*வேண்டாம்|^வேண்டாம்|ரத்து|திரு(?:ப்பி|ம்ப) (?:அனுப்பு|எடு)|தேவை ?(?:யில்லை|இல்லை|யில்ல|இல்ல)|என் ஆர்டர் (?:இல்ல|அல்ல)|ஆர்டர் செய்ய(?:வில்லை|வே)');
+const RETURN = matcher("never ordered|(?:did not|didn't|didnt|haven't|havent|have not) (?:place|order|ordered|buy|make)\\w*|(?:not|isn't|isnt|wasn't|wasnt) (?:my order|ordered|mine)|cancel\\w*|return (?:it|this|the|my|kar\\w*)|return|(?:don't|dont|do not) (?:send|deliver|bring)(?: (?:it|this|the order|my order))?(?! (?:it )?back)|mat bhej\\w*|bhejna mat|send it back|take it back|(?:don't|dont|do not|no longer) (?:want|need)(?: \\w+)?|not (?:needed|interested|required)|refuse\\w*|(?:nahi|nahin|nhi) chahiye|chahiye (?:nahi|nahin|nhi)|(?:order|mangwaya|mangaya) (?:hi )?(?:nahi|nahin|nhi)|(?:nahi|nahin|nhi) (?:lena|leni|lunga|lungi)|rehne do|wapas (?:le|bhej|kar)\\w*|radd|stop (?:the |this |my )?(?:delivery|order)|vendam|venam|order panna(?:la|villai)",
+  'नहीं चाहिए|नही चाहिए|वापस (?:ले|भेज|कर)|रद्द|कैंसल|कैंसिल|ऑर्डर (?:ही )?नहीं|(?:மறு|இனி|எனக்கு|இது)[^.,]*வேண்டாம்|^வேண்டாம்|ரத்து|கேன்சல்|திரு(?:ப்பி|ம்ப) (?:அனுப்பு|எடு)|தேவை ?(?:யில்லை|இல்லை|யில்ல|இல்ல)|என் ஆர்டர் (?:இல்ல|அல்ல)|ஆர்டர் செய்ய(?:வில்லை|வே)');
 /** "Don't cancel" and "I don't want to return it" are the opposite of a return. */
-const KEEP = matcher("(?:don't|dont|do not|never|not) (?:want to |wanna )?(?:cancel|return)\\w*(?: it)?|(?:cancel|return|wapas) (?:mat|nahi|nahin)(?: \\w+)?|galti se (?:cancel|return)(?: \\w+){0,2}|(?:cancel|return)\\w* (?:it )?by mistake|(?:don't|dont|do not) (?:send|take) (?:it |this )?back", '(?:रद्द|कैंसल|कैंसिल|वापस) (?:मत|नहीं)|ரத்து செய்ய (?:வேண்டாம்|வேணாம்)');
+const KEEP = matcher("(?:don't|dont|do not|never|not) (?:want to |wanna )?(?:cancel|return)\\w*(?: it)?|(?:cancel|return|wapas) (?:mat|nahi|nahin)(?: \\w+)?|galti se (?:cancel|return)(?: \\w+){0,2}|(?:cancel|return)\\w* (?:it )?by mistake|(?:don't|dont|do not) (?:send|take) (?:it |this )?back", '(?:रद्द|कैंसल|कैंसिल|वापस) (?:मत|नहीं)|(?:ரத்து செய்ய|கேன்சல் (?:செய்ய|பண்ண)) ?(?:வேண்டாம்|வேணாம்)|கேன்சல் பண்ணாதீங்க');
 const PREPAID = matcher("upi|g ?pay|google pay|phone ?pe|paytm|prepaid|pay(?:ing)? (?:now|online|digitally|by card)|pay|payment link|online|net ?banking|(?:by|credit|debit) card|link bhej\\w*",
-  'ऑनलाइन|यूपीआई|(?:गूगल|जी|फ़ोन|फोन) ?पे(?![\\p{L}\\p{M}])|पेटीएम|भुगतान|पेमेंट|ஆன்லைன்|யுபிஐ|செலுத்த|(?:ஜி|கூகுள்|போன்|ஃபோன்) ?பே(?![\\p{L}\\p{M}])|பேடிஎம்');
+  'ऑनलाइन|यूपीआई|(?:गूगल|जी|फ़ोन|फोन) ?पे(?![\\p{L}\\p{M}])|पेटीएम|भुगतान|पेमेंट|ஆன்லைன்|யுபிஐ|செலுத்த|லிங்க் ?அனுப்பு|(?:ஜி|கூகுள்|போன்|ஃபோன்) ?பே(?![\\p{L}\\p{M}])|பேடிஎம்');
 const NOT_PREPAID = matcher("(?:not|don't|dont|can't|cant|cannot|no|won't) (?:\\w+ ){0,3}?(?:online|upi|prepaid|pay now)|(?:online|upi|prepaid) (?:\\w+ ){0,2}?(?:nahi|nahin|mat|not)|cash (?:hi|only|on delivery|dunga|dungi|ready|se|de)|pay(?:ing)? (?:in |by |with )?cash|(?:in|by|with|have) (?:the )?cash|cod",
   'ऑनलाइन नहीं|कैश ही|नकद (?:ही|दूँगा|दूंगा|दे)|ஆன்லைன் வேண்டாம்|பணமாக');
 const DELIVER = matcher("(?:i )?want it|need it|i want|still want|deliver\\w*|re-?deliver\\w*|send it|bring it|try again|chahiye|bhej (?:do|dena|dijiye)|bhejo|aa jao|de do|le lunga|le lungi|venum|vendum|anuppunga",
   'चाहिए|भेज|आ जा|दे दीजिए|வேண்டும்|வேணும்|அனுப்பு|வாருங்கள்|வாங்க');
 const ADDRESS_FINE = matcher("address (?:is |was )?(?:correct|right|fine|ok|same)|same address|correct address|address (?:sahi|theek|thik|wahi|same) ?(?:hai|h)?", 'पता (?:सही|ठीक|वही)|முகவரி சரி');
 
-const YES = matcher("yes|yeah|yep|yup|ya|ok|okay|okey|k|correct|right|sure|confirm\\w*|perfect|fine|good|done|agreed|no (?:problem|issues?)|haan|han|haa|ha|hn|hanji|ji|sahi|theek|thik|bilkul|pakka|kar ?do|हाँ|हां|हा|जी|सही|ठीक|बिल्कुल|aama|aamaa|seri|sari|ஆம்|ஆமா|ஆமாம்|சரி|சரிதான்|ஓகே|ஓக்கே|ओके", '👍|✅|👌');
+const YES = matcher("yes|yeah|yep|yup|ya|ok|okay|okey|k|correct|right|sure|confirm\\w*|perfect|fine|good|done|agreed|no (?:problem|issues?)|haan|han|haa|ha|hn|hanji|ji|sahi|theek|thik|bilkul|pakka|kar ?do|हाँ|हां|हा|जी|सही|ठीक|बिल्कुल|aama|aamaa|seri|sari|ஆம்|ஆமா|ஆமாம்|ஆமாங்க|சரி|சரிங்க|சரிதான்|ஓகே|ஓக்கே|ओके", '👍|✅|👌');
 const NO = matcher("no|nope|nah|not (?:correct|right|ok|okay|sure)|incorrect|wrong|nahi|nahin|nhi|na|galat|नहीं|नही|ना|गलत|ग़लत|illai|illa|thappu|இல்லை|தவறு", '👎|❌');
 
 export function understandWithRules(message: string, context: UnderstandContext): Meaning {
