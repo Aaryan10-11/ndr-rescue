@@ -76,7 +76,7 @@ export function parseAddress(input: string, context: AddressContext): AddressRes
 
   // 3. House and street: from the first part with a house number to the end of that list.
   const today = '2026-01-01'; // Only used to notice that a part talks about time.
-  const aboutTime = (s: string) => { const t = parseSchedule(s, today); return Boolean(t.date || t.slot); };
+  const aboutTime = (s: string) => { const t = parseSchedule(s.replace(/\d+[/-]\d+/g, ''), today); return Boolean(t.date || t.slot); };
   const rest: string[] = [];
   for (const sentence of text.split(/[;।!?\n]|\.(?!\d)/)) {
     const run: string[] = [];

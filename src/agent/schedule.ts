@@ -21,7 +21,7 @@ const WEEKDAYS: RegExp[] = [
   matcher('wednesday|wed|budhvar|budhwar|बुधवार', 'புதன்'),
   matcher('thursday|thu|thurs|guruvar|guruwar|veervar|गुरुवार|वीरवार', 'வியாழ'),
   matcher('friday|fri|shukravar|shukrawar|शुक्रवार', 'வெள்ளி'),
-  matcher('saturday|sat|shanivar|shaniwar|शनिवार', 'சனி'),
+  matcher('saturday|sat|sh?ani[vw]aa?r|शनिवार', 'சனி'),
 ];
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const COUNT: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, ek: 1, do: 2, teen: 3, char: 4, 'एक': 1, 'दो': 2, 'तीन': 3, 'चार': 4 };
@@ -29,6 +29,9 @@ const COUNT: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, ek: 1
 const DAY_AFTER = matcher('day after(?: tomorrow| tmrw)?|overmorrow|parso|parson|parsoon|परसों|परसो|na+lai(?:k?ku)? maru ?na+l', 'நாளை ?மறு|நாளைக்கு ?மறு|மறுநாள்|நாளன்னைக்கு');
 const TOMORROW = matcher('tomorrow|tomorow|tommorow|tommorrow|tmrw|tmr|2moro|kal|कल|na+lai(?:k?ku)?|na+laikku', 'நாளை');
 const TODAY = matcher('today|tonight|aaj|आज|indru|innaik?ku', 'இன்று|இன்றே|இன்னைக்கு');
+
+const DAY_WORD = 'kal|aaj|parso|subah|shaam|sham|dopahar|raat|कल|आज|परसों|सुबह|शाम|दोपहर|naalaikku|naalai|நாளை|இன்று|காலை|மாலை';
+const RULED_OUT = new RegExp(`((?<!\\p{L})(?:${DAY_WORD}) (?:ko |को )?(?:nahi|nahin|nhi|नहीं|vendam|illa|வேண்டாம்|இல்லை)) (?=\\S)`, 'giu');
 
 function findDate(clause: string, today: string): string | undefined {
   const inDays = clause.match(/(\d|[\p{L}\p{M}]+) (?:days?|din|दिन|நாள்|நாட்கள்)(?: later| from now| baad| ke baad| के बाद| बाद|களில்|கழித்து)?/iu);
@@ -62,6 +65,8 @@ function findSlot(clause: string): Slot | undefined {
     ?? clause.match(/(?:after|before|by|around|at) (\d{1,2})(?!\d|\/|-|st|nd|rd|th)/i);
   if (!time) return ANY_SLOT.test(clause) ? SLOTS[0] : undefined;
   let hour = Number(time[1]);
+  // "7 baje ke baad" or "after 7" means after work, not breakfast.
+  if (hour >= 7 && hour <= 8 && !/^a/i.test(time[2] ?? '') && /after \d|ke baad|के बाद|பிறகு|மேல்/iu.test(clause)) return 'evening';
   const half = time[2]?.toLowerCase() ?? '';
   if (half.startsWith('p') ? hour < 12 : !half.startsWith('a') && hour < 7) hour += 12;
   return hour > 23 ? undefined : hour < 12 ? 'morning' : hour < 16 ? 'afternoon' : 'evening';
@@ -76,6 +81,8 @@ export function parseSchedule(text: string, today: string): Schedule {
     .replace(/good (?:morning|afternoon|evening|night)/gi, ' ')
     // "not home tomorrow come on Saturday" -> two clauses, but "do not come" stays whole.
     .replace(/(?<!(?:not|don't|dont|never|can't|won't)(?: \S+)?) (?=(?:come|deliver|bring|send it)\b)/gi, ', ')
+    // "kal nahi parso" -> "kal nahi, parso".
+    .replace(RULED_OUT, '$1, ')
     .split(/[,;!?।\n]|\.(?!\d)|(?<!\p{L})(?:but|instead|lekin|magar|लेकिन|मगर)(?!\p{L})|ஆனால்/iu)
     .map((c) => c.trim().replace(/^(?:no|nahi|nahin|नहीं|actually) (?=\S)/i, '')).filter(Boolean);
 

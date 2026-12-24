@@ -19,7 +19,7 @@ export function normalise(text: string): string {
 
 export type Language = 'en' | 'hinglish' | 'hi' | 'ta';
 
-const HINGLISH = /(?<![a-z])(hai|hain|nahi|nahin|nhi|mera|meri|mujhe|main|mein|kal|parso|parson|subah|shaam|dopahar|bhej|bhejo|bhejna|karo|kardo|karna|kar|haan|han|haa|ji|theek|thik|sahi|galat|ghar|chahiye|kya|kyun|aur|lekin|abhi|baad|baje|aao|aana|aaj|paas|wapas|paisa|paise|kaun|bhai|bhaiya|tum|aap|ko|se|pe|tha|thi|raha|rahi|lunga|lungi|dunga|mat|band|hoon|hun|hu|wala|liye|toh|bhi|achha|accha|ek|jao|kiya|mangwaya|order nahi)(?![a-z])/gi;
+const HINGLISH = /(?<![a-z])(hai|hain|nahi|nahin|nhi|mera|meri|mujhe|main|mein|kal|parso|parson|subah|shaam|dopahar|bhej|bhejo|bhejna|karo|kardo|karna|kar|haan|han|haa|ji|theek|thik|sahi|galat|ghar|chahiye|kya|kyun|aur|lekin|abhi|baad|baje|aao|aana|aaj|paas|wapas|paisa|paise|kaun|kab|bhai|bhaiya|tum|aap|ko|se|pe|tha|thi|raha|rahi|lunga|lungi|dunga|mat|band|hoon|hun|hu|wala|liye|toh|bhi|achha|accha|ek|jao|kiya|mangwaya|order nahi)(?![a-z])/gi;
 const TANGLISH = /(?<![a-z])(venum|vendam|venam|naalai|naalaikku|nalaikku|nalaiku|seri|aama|aamaa|illai|illa|pannunga|panna|kaalai|maalai|madhiyam|anuppunga|varunga|vaanga|enakku|nandri|innaiku|innaikku|panam|enna|epdi)(?![a-z])/gi;
 const ENGLISH = /(?<![a-z])(the|is|are|was|were|it|this|that|please|want|deliver|delivery|tomorrow|today|yes|correct|not|don't|i|my|you|can|will|would|come|send|morning|afternoon|evening|after|what|when|why|how|never|wrong|address|pay|cancel|return|thanks|thank|and|to|for|me|have|am)(?![a-z])/gi;
 

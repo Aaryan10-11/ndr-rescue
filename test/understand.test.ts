@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { parseAddress } from '../src/agent/address.ts';
 import { maskPersonalData } from '../src/ai/mask.ts';
 import { understandWithRules, type Meaning } from '../src/agent/understand.ts';
 
@@ -68,4 +69,26 @@ test.each([
   ["I can't pay online, I will pay cash", false], ['cash only, no upi', false], ['I have cash now', false],
 ])('paying online or not: %s', (text, online) => {
   expect(understandWithRules(text, { collecting: false, language: 'en', today: '2026-12-22' }).wantsPrepaid).toBe(online);
+});
+
+// Phrasings that are not in the pilot samples.
+test.each([
+  ['kal nahi parso dopahar ko', { date: '2026-12-26', slot: 'afternoon' }],
+  ['sanivar ko subah 10 baje', { date: '2026-12-26', slot: 'morning' }],
+  ['Main office mein hota hu, 7 baje ke baad aana kal', { date: '2026-12-25', slot: 'evening' }],
+  ['kal subah 7 baje', { date: '2026-12-25', slot: 'morning' }],
+  ["please don't send it, i changed my mind", { wantsReturn: true, wantsDelivery: false, optOut: false }],
+  ["don't send it back, i want it", { wantsReturn: false, wantsDelivery: true }],
+  ["please don't deliver tomorrow, come on Saturday", { wantsReturn: false, date: '2026-12-26' }],
+  ['order mat bhejo', { wantsReturn: true, optOut: false }],
+  ['galti se cancel bola tha, bhej do', { wantsReturn: false, wantsDelivery: true }],
+  ['மெசேஜ் அனுப்பாதீங்க', { optOut: true }],
+  ['இது என் ஆர்டர் இல்லை', { wantsReturn: true }],
+])('new phrasing: %s', (text, expected) => {
+  expect(understandWithRules(text, { collecting: false, language: 'en', today: '2026-12-24' })).toMatchObject(expected);
+});
+
+test('a house number like 12/4 is not a date', () => {
+  expect(parseAddress('Mera sahi pata: 12/4 Gandhi Nagar, Hanuman mandir ke paas, 226001', { collecting: true }))
+    .toMatchObject({ line1: '12/4 Gandhi Nagar', landmark: 'Hanuman mandir', pincode: '226001' });
 });

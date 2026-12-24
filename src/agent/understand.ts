@@ -25,7 +25,7 @@ const OPT_OUT: RegExp[] = [
   matcher(`(?:don't|dont|do not|never) (?:\\w+ )?(?:message|msg|text|contact|call|whatsapp)(?: (?:me|us|again|anymore))?`),
   matcher('(?:messages?|msgs?|sms|whatsapp) (?:\\w+ )?(?:band|mat|nahi)(?: \\w+)?|(?:message|msg) mat (?:karo|bhejo|bhejna|karna)|mat bhejo (?:message|msg)'),
   /(?:मैसेज|मेसेज|संदेश|एसएमएस)[^.।]*(?:बंद|मत|न भेज)|(?:बंद|मत) करो (?:मैसेज|संदेश)/u,
-  /(?:செய்தி|மெசேஜ்|மெசேஜ)[^.]*(?:வேண்டாம்|நிறுத்த|அனுப்பாதீர்கள்|அனுப்பாதே)|(?:message|msg) (?:anuppa|panna)\w* ?(?:vendam|venam)/iu,
+  /(?:செய்தி|மெசேஜ்|மெசேஜ)[^.]*(?:வேண்டாம்|நிறுத்த|அனுப்பாத)|(?:message|msg) (?:anuppa|panna)\w* ?(?:vendam|venam)/iu,
 ];
 
 const ABUSE = matcher("idiots?|stupid|useless|bloody|bastards?|fuck\\w*|f\\*+k?\\w*|shit|asshole|moron\\w*|dumb|scam\\w*|fraud\\w*|thieves|worst|pathetic|go to hell|shut up|wasting my time|waste of time|bekaar|bekar|bewakoof|bewkoof|pagal|chor|kutt[ae]|kamin[ae]|saale|sala|harami|haramkhor|bakwas|madarchod|behenchod|bhenchod|mc|bc|chutiy\\w*|gadh[ae]|dimaag|dimag|pareshan|loosu|muttal",
@@ -37,10 +37,10 @@ const DISCOUNT = matcher("discount\\w*|refund\\w*|cash ?back|% off|percent off|o
 const HUMAN = matcher("human|real person|customer (?:care|service|support)|supervisor|manager|representative|(?:speak|talk) (?:to|with) (?:someone|somebody|an? agent|a person|your team)|call me(?: back)?|kisi se baat|insaan|already paid|payment (?:ho gaya|done)|paid already",
   'इंसान|कस्टमर केयर|किसी से बात|मैनेजर|மனிதர்|மேலாளர்|பேச வேண்டும்|பேசணும்|கஸ்டமர் கேர்');
 
-const RETURN = matcher("never ordered|(?:did not|didn't|didnt|haven't|havent|have not) (?:place|order|ordered|buy|make)\\w*|not (?:my order|ordered|mine)|cancel\\w*|return (?:it|this|the|my|kar\\w*)|return|send it back|take it back|(?:don't|dont|do not|no longer) (?:want|need)(?: \\w+)?|not (?:needed|interested|required)|refuse\\w*|(?:nahi|nahin|nhi) chahiye|chahiye (?:nahi|nahin|nhi)|(?:order|mangwaya|mangaya) (?:hi )?(?:nahi|nahin|nhi)|wapas (?:le|bhej|kar)\\w*|radd|stop (?:the |this |my )?(?:delivery|order)|vendam|venam|order panna(?:la|villai)",
-  'नहीं चाहिए|नही चाहिए|वापस (?:ले|भेज|कर)|रद्द|कैंसल|कैंसिल|ऑर्डर (?:ही )?नहीं|(?:மறு|இனி|எனக்கு|இது)[^.,]*வேண்டாம்|^வேண்டாம்|ரத்து|திருப்பி (?:அனுப்பு|எடு)|ஆர்டர் செய்ய(?:வில்லை|வே)');
+const RETURN = matcher("never ordered|(?:did not|didn't|didnt|haven't|havent|have not) (?:place|order|ordered|buy|make)\\w*|not (?:my order|ordered|mine)|cancel\\w*|return (?:it|this|the|my|kar\\w*)|return|(?:don't|dont|do not) (?:send|deliver|bring)(?: (?:it|this|the order|my order))?(?! (?:it )?back)|mat bhej\\w*|bhejna mat|send it back|take it back|(?:don't|dont|do not|no longer) (?:want|need)(?: \\w+)?|not (?:needed|interested|required)|refuse\\w*|(?:nahi|nahin|nhi) chahiye|chahiye (?:nahi|nahin|nhi)|(?:order|mangwaya|mangaya) (?:hi )?(?:nahi|nahin|nhi)|wapas (?:le|bhej|kar)\\w*|radd|stop (?:the |this |my )?(?:delivery|order)|vendam|venam|order panna(?:la|villai)",
+  'नहीं चाहिए|नही चाहिए|वापस (?:ले|भेज|कर)|रद्द|कैंसल|कैंसिल|ऑर्डर (?:ही )?नहीं|(?:மறு|இனி|எனக்கு|இது)[^.,]*வேண்டாம்|^வேண்டாம்|ரத்து|திருப்பி (?:அனுப்பு|எடு)|என் ஆர்டர் (?:இல்ல|அல்ல)|ஆர்டர் செய்ய(?:வில்லை|வே)');
 /** "Don't cancel" and "I don't want to return it" are the opposite of a return. */
-const KEEP = matcher("(?:don't|dont|do not|never|not) (?:want to |wanna )?(?:cancel|return)\\w*(?: it)?|(?:cancel|return|wapas) (?:mat|nahi|nahin)(?: \\w+)?", '(?:रद्द|कैंसल|कैंसिल|वापस) (?:मत|नहीं)|ரத்து செய்ய (?:வேண்டாம்|வேணாம்)');
+const KEEP = matcher("(?:don't|dont|do not|never|not) (?:want to |wanna )?(?:cancel|return)\\w*(?: it)?|(?:cancel|return|wapas) (?:mat|nahi|nahin)(?: \\w+)?|galti se (?:cancel|return)(?: \\w+){0,2}|(?:cancel|return)\\w* (?:it )?by mistake|(?:don't|dont|do not) (?:send|take) (?:it |this )?back", '(?:रद्द|कैंसल|कैंसिल|वापस) (?:मत|नहीं)|ரத்து செய்ய (?:வேண்டாம்|வேணாம்)');
 const PREPAID = matcher("upi|g ?pay|google pay|phone ?pe|paytm|prepaid|pay(?:ing)? (?:now|online|digitally|by card)|pay|payment link|online|net ?banking|(?:by|credit|debit) card|link bhej\\w*",
   'ऑनलाइन|यूपीआई|भुगतान|पेमेंट|ஆன்லைன்|யுபிஐ|செலுத்த');
 const NOT_PREPAID = matcher("(?:not|don't|dont|can't|cant|cannot|no|won't) (?:\\w+ ){0,3}?(?:online|upi|prepaid|pay now)|(?:online|upi|prepaid) (?:\\w+ ){0,2}?(?:nahi|nahin|mat|not)|cash (?:hi|only|on delivery|dunga|dungi|ready|se|de)|pay(?:ing)? (?:in |by |with )?cash|(?:in|by|with|have) (?:the )?cash|cod",

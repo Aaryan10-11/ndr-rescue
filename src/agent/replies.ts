@@ -62,7 +62,7 @@ const TEXTS: Record<Language, Texts> = {
     hello: (n, b, i) => `Hi ${n}, this is Dellivery about your ${b} order (${i}).`,
     stopHint: 'Reply STOP to stop these messages.',
     opening: {
-      CUSTOMER_NOT_REACHABLE: () => 'We tried to deliver today but could not reach you. Which day and time suits you: morning, afternoon or evening?',
+      CUSTOMER_NOT_REACHABLE: () => 'We tried to deliver but could not reach you. Which day and time suits you: morning, afternoon or evening?',
       ADDRESS_ISSUE: () => 'Our courier could not find your address. Please send the correct address: house number and street, a landmark, and the 6-digit pincode.',
       FUTURE_DELIVERY_REQUESTED: () => 'You asked for delivery on another day. Which day and time suits you: morning, afternoon or evening?',
       CUSTOMER_REFUSED: () => 'Our courier noted that the order was not accepted. Do you still want it? If yes, tell us a day and time. If not, we can send it back.',
