@@ -6,7 +6,7 @@ what to do next, saves it in the TMS, and gives the difficult cases to the ops d
 - [Discovery note](docs/discovery.md)
 - [TMS behaviour we verified](docs/tms-findings.md)
 - [Evaluation: accuracy and cost per rescue](docs/evaluation.md)
-- [Hosting: comparison, setup and checks](docs/deploy.md)
+- [Hosting on Vercel: setup, limits and checks](docs/deploy.md)
 
 ## Run it
 
@@ -35,11 +35,12 @@ Without `DATABASE_URL` the data is kept in `.data`. Without `ANTHROPIC_API_KEY` 
 | `src/agent/` | Reads the message with rules, decides in plain code, answers from fixed, reviewed texts in English, Hinglish, Hindi and Tamil |
 | `src/ai/` | Asks Claude only when the rules find nothing, several things, or a day without a time. Names, numbers and addresses are removed first |
 | `src/tms/` | TMS client with rate limit and retries. Each write is saved before it is sent and keeps its idempotency key, so a lost response never books twice |
-| `src/server/` | Test hooks, customer chat, webhook, console API and login |
+| `src/server/` | Test hooks, customer chat, webhook, console API and login. `start.ts` builds the app for both ways of running it: `src/main.ts` as a server with timers, `src/vercel.ts` on Vercel, where a scheduler starts the jobs |
 | `web/` | Ops console and customer chat |
 
 ## Rules the code enforces
 
+- Messages in one chat are handled one at a time, also when several copies of the app run. A lock row in Postgres guards it.
 - One final outcome per failure, for the agent and the desk together. A unique index in Postgres guards it.
 - After STOP nobody can message the customer, not even the desk.
 - The agent cannot promise refunds, discounts or free delivery, because the AI never writes replies.

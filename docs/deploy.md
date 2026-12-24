@@ -1,101 +1,139 @@
 # Hosting
 
-**Choice: Railway, Hobby plan, Singapore.** Nothing is deployed yet.
+**Choice: Vercel, free Hobby plan, with a free Neon Postgres and a free scheduler.** Nothing is deployed yet.
 
-## What the app needs
+## How it runs on Vercel
 
-- **It must never sleep.** Polling, first messages, reminders and unfinished TMS writes run inside the server.
-- **A Postgres that is still there on 31 January.** It holds opt-outs and bookings.
-- One small server. In our test the app and Postgres used about 75 MB of memory each.
+Vercel runs code only while it answers a request, and it can run several copies at once. This changes three things:
 
-## Hosts compared (prices read on 24 December 2026, before tax)
+| On a normal server | On Vercel |
+|---|---|
+| Timers read the feed, send first messages and reminders, and finish TMS writes | [cron-job.org](https://cron-job.org) calls `POST /api/jobs/run`. Vercel's own free scheduler runs only once a day |
+| One process keeps the messages of a chat in order | A lock row in Postgres does it for all copies (`src/db/lock.ts`) |
+| The server sends the web pages | Vercel sends them. Only `/api` and `/healthz` reach our code (`src/vercel.ts`) |
 
-| Host | Server and database, per month | Nearest region | Verdict |
-|---|---|---|---|
-| **Railway Hobby** | $5, which includes $5 of usage. We expect to stay inside it | Singapore | **Chosen.** Cheapest that stays on, and can deploy from a folder |
-| Fly.io | about $8 ($3.69 server at the US price, $4 database), less a $5 monthly allowance with a card | Singapore for both | Could cost less, but more to set up by hand |
-| Render, paid | $13 ($7 server, $6 database) | Singapore | Good, but costs more. The backup choice |
-| Render, free | $0 | Singapore | No: sleeps after 15 minutes, so reminders stop. The database expires after 30 days |
-| Railway trial | $0, $5 of credit once | Singapore | No: ends after 30 days, before 31 January |
+`npm run build:vercel` packs everything into `.vercel/output`. We upload only that folder, so no source files and no
+`.env` leave this computer.
 
-From 25 December to 31 January Railway bills twice: $10, about ₹900.
+## Limits to know
 
-Prices: [Railway](https://docs.railway.com/pricing/plans), [Render](https://render.com/pricing),
-[Render free](https://render.com/docs/free), [Fly.io](https://docs.fly.io/about/pricing),
-[Fly.io Postgres](https://docs.fly.io/mpg).
+- **First messages and reminders can come up to about 20 minutes late** by day: 15 for the scheduler, the rest for reading
+  the feed. The brief asks for first contact within 30 minutes. A person who writes gets an answer at once.
+- **The Hobby plan is for "personal or non-commercial use"** ([terms](https://vercel.com/legal/terms)). That fits a competition
+  entry. A real Dellivery pilot needs Vercel Pro ($20 per user per month) or a normal server.
+- **Going over a free limit stops the app.** Vercel pauses the project for up to 30 days. Neon stops the database until next month.
+- The limit on wrong console passwords is counted per copy, so use a long password.
+- The limit of 30 TMS requests a minute is also counted per copy. If copies go over it together, the TMS answers 429 and we wait.
 
-## Setup files
+### Will the free limits last?
 
-- `Dockerfile` builds the image. Any of these hosts can run it.
-- `.dockerignore` keeps `.env` and local data out of it.
-- `compose.yaml` runs the same image with a real Postgres on your computer: `docker compose up --build`, then
-  http://localhost:3100. It reads `.env`.
+A busy scheduler run (2,014 failures in the feed, 27 first messages) took 182 seconds and 1.5 seconds of CPU here. With the
+schedule below that is about 1,950 runs in a 31-day month:
 
-There is no `railway.json`: Railway stops reading that file on 1 January 2027. The few settings are listed below instead.
+| Free limit per month | Scheduler, estimated | Left for visitors |
+|---|---|---|
+| Vercel CPU: 4 hours | 0.8 hours | 3.2 hours |
+| Vercel memory: 360 GB-hours | about 200, at 2 GB per run | 160, or 80 hours of requests |
+| Neon compute: 100 CU-hours | about 65 (it stays awake 5 minutes after each run) | 35, or 140 hours of use |
 
-## Deploy to Railway
+Neon is the tightest. A run every 5 minutes, or all night, would use it up before the month ends. An open console also keeps
+it awake, so close the tab when you are done.
 
-1. Create the account and choose Hobby. In the workspace's usage page set a hard limit of $10, the lowest allowed.
-   At the limit Railway takes the app offline, so also turn on the email alert.
-2. In this folder:
+## Deploy
 
-       npm i -g @railway/cli
-       railway login
-       railway init
-       railway add --database postgres
-       railway up
-
-   `railway up` skips everything in `.gitignore`, so `.env` stays on your computer. The first start fails
-   with "Set TMS_BASE_URL". That is expected: the settings come next.
-3. In the app service, under Variables:
+1. **Database.** Create a [Neon](https://neon.com) project on the Free plan, region AWS Singapore. Set the largest compute
+   size to 0.25 CU. Copy the **pooled** connection string (its host name contains `-pooler`).
+2. **Project.** Create a [Vercel](https://vercel.com) account on Hobby. In this folder run `npx vercel login`, then
+   `npx vercel link` and let it create a new project.
+3. **Settings.** In the Vercel project, under Environment Variables, for Production. Enter them there yourself, as secrets:
 
    | Name | Value |
    |---|---|
-   | `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` (the name must match the database service) |
+   | `DATABASE_URL` | the pooled Neon string |
    | `TMS_BASE_URL`, `TMS_API_KEY` | as in `.env` |
    | `CONSOLE_PASSWORD` | a new long one, not the local one |
-   | `APP_SECRET`, `WEBHOOK_TOKEN` | new long random texts. Do not change `APP_SECRET` later |
+   | `APP_SECRET`, `WEBHOOK_TOKEN`, `JOBS_TOKEN` | three different long random texts. Do not change `APP_SECRET` later |
    | `ANTHROPIC_API_KEY` | the Claude key, with a monthly spend limit set in the Claude Console |
    | `EVAL_HOOKS` | `true` |
    | `OPT_OUT_BY` | `shipment` (all sandbox failures share one phone number) |
    | `OUTREACH_PER_HOUR` | `0` until the checks below pass, then `30` |
-   | `PORT` | `3000` |
-   | `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` | `15`, so open requests can finish. The default is 0 |
 
-4. In the app service, under Settings: region Singapore, 1 replica, health check path `/healthz`, restart policy
-   Always, Serverless off. Put the database in Singapore too.
-5. Run `railway domain` to get the public https address.
+   This prints one random text: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`
+4. **Upload.**
+
+       npm run build:vercel
+       npx vercel deploy --prebuilt --prod
+
+5. **Scheduler.** On cron-job.org create two jobs. Both send a `POST` to `https://<address>/api/jobs/run` with the header
+   `Authorization: Bearer <JOBS_TOKEN>`, in the time zone Asia/Kolkata:
+
+   | Job | Schedule | Why |
+   |---|---|---|
+   | Day | `*/15 8-20 * * *` | First messages, reminders and unfinished TMS writes |
+   | Night | `0 21-23,0-7 * * *` | Nobody is messaged first at night. Only unfinished TMS writes and new failures matter |
 
 ## Check the live link
 
-`https://<address>/healthz` must show `{"ok":true,"ai":true}`. Then play five chats through the test hooks:
+1. Open the address in a private window. If Vercel asks for a login, turn off Vercel Authentication in the project
+   under Deployment Protection. Judges must get in without an account.
+2. `https://<address>/healthz` must show `{"ok":true,"ai":true}`.
+3. Play five chats through the test hooks:
 
-    $env:APP_URL = "https://<address>"
-    npm run check:hooks
+       $env:APP_URL = "https://<address>"
+       npm run check:hooks
 
-Log in to the console, create a test failure, and answer it from a phone. Set `OUTREACH_PER_HOUR` to `30`, and after a
-few minutes check that new chats appear (only between 9:00 and 21:00 in India).
+4. Log in to the console, create a test failure, and answer it from a phone.
+5. In cron-job.org press "Test run". The answer must be 202.
+6. Set `OUTREACH_PER_HOUR` to `30` and upload again, because Vercel reads changed settings only in a new deployment.
+   New chats must appear within about 20 minutes, between 9:00 and 21:00 in India.
 
-## While it is live
+## While it is live (until 31 January)
 
-- **New version:** `railway up`. The old one keeps running until the new one is healthy.
-- **Logs:** `railway logs`. They hold routes and status codes, never messages, numbers or keys.
-- **Railway is down or too expensive:** deploy the same `Dockerfile` on Render with the same variables. Without a
-  database backup the old chats and opt-outs are lost, so take one with `pg_dump` first if you can.
+- **New version:** the two commands of step 4.
+- **Logs:** in the Vercel project. They hold routes and status codes, never messages, numbers or keys.
+- **Once a week:** look at Usage in Vercel and compute hours in Neon.
+- **cron-job.org turns a job off after more than 25 failures.** Turn on its email alert.
+
+## The other way: a normal server
+
+`Dockerfile` runs the same app with its own timers on any host that never sleeps, and `compose.yaml` runs it here
+with a real Postgres (`docker compose up --build`). Prices read on 24 December 2026, before tax:
+
+| Host | Server and database, per month | Note |
+|---|---|---|
+| Railway Hobby | $5, which includes $5 of usage | The simplest move if a free limit on Vercel or Neon runs out |
+| Fly.io | about $8, less a $5 allowance with a card | More to set up by hand |
+| Render, paid | $13 | |
+| Render, free | $0 | No: sleeps after 15 minutes, and the database expires after 30 days |
+
+It needs the same settings, without `JOBS_TOKEN`. Turn the scheduler off then, and keep the same `DATABASE_URL`, so
+no opt-out is lost.
 
 ## What we tested on our own computer (24 December 2026)
 
-The image, limited to 512 MB, with Postgres 18 and the real TMS sandbox:
+Two copies of the packed Vercel function, on Node 24 with Postgres 18, against the real TMS sandbox:
 
 | Test | Result |
 |---|---|
+| Both copies start at the same moment on an empty database | Both healthy in 0.6 seconds |
 | Five chats through the test hooks | All correct in the TMS |
-| Server killed after "tomorrow evening", customer says "yes" to the next copy | Booked once |
-| Two copies running, as in a deploy, both get "yes" at the same moment | Booked once |
-| Customer said STOP, server killed, customer writes again | No reply |
-| Database goes away and comes back | Health check fails, then recovers without a restart |
-| Started without `DATABASE_URL` or `APP_SECRET` | Refuses to start, so opt-outs cannot be silently lost |
-| Normal stop | Finishes within 1 second |
+| Both copies get "yes" at the same moment | Booked once |
+| One copy killed after "tomorrow evening", customer says "yes" to the other | Booked once |
+| Customer said STOP, copy killed, customer writes again | No reply |
+| Database goes away and comes back | 500, then healthy again without a restart |
+| `JOBS_TOKEN` missing | 503, and the log names the missing setting |
+| Scheduler without the token | 401, and nothing runs |
+| Scheduler run on an empty database, 2,014 failures in the feed | All stored, and the 3 newest customers contacted, in 124 seconds |
+| Five chats on one copy while the other runs the jobs | All correct in the TMS |
 
-Not tested: Railway itself, and the exact `node:24-alpine` base image. We built on a Node 20 Alpine image we already had, and
-ran the same code in production mode on Node 24 outside Docker.
+The Docker image passed the same chat, kill, STOP and database tests.
+
+Not tested: Vercel, Neon and cron-job.org themselves, because there are no accounts yet. We imitated Vercel's routing with
+a small local server. Also not tested: Neon's connection pooler, and the exact `node:24-alpine` base image.
+
+## Sources
+
+[Vercel cron limits](https://vercel.com/docs/cron-jobs/usage-and-pricing), [Vercel Hobby](https://vercel.com/docs/plans/hobby),
+[Vercel build output](https://vercel.com/docs/build-output-api), [Neon plans](https://neon.com/docs/introduction/plans),
+[cron-job.org](https://cron-job.org/en/faq/), [Railway](https://docs.railway.com/pricing/plans), [Render](https://render.com/pricing),
+[Fly.io](https://docs.fly.io/about/pricing)
