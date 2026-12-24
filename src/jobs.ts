@@ -112,7 +112,7 @@ export class Jobs {
 export function repeat(name: string, everyMs: number, job: () => Promise<unknown>, log: (entry: Record<string, unknown>) => void): () => void {
   let timer: NodeJS.Timeout, stopped = false;
   const run = async () => {
-    try { await job(); } catch (error) { log({ job: name, error: (error as Error).name }); }
+    try { await job(); } catch (error) { log({ job: name, error: (error as Error).name, code: (error as { code?: string }).code }); }
     if (!stopped) timer = setTimeout(run, everyMs);
   };
   timer = setTimeout(run, 0);

@@ -34,9 +34,11 @@ CREATE TABLE IF NOT EXISTS ndrs (
   attempted_at  TIMESTAMPTZ NOT NULL,
   event         JSONB NOT NULL,
   first_seen_at TIMESTAMPTZ NOT NULL,
-  skipped       BOOLEAN NOT NULL DEFAULT FALSE, -- Already handled in the TMS, so we do not write to the customer.
   PRIMARY KEY (tenant_id, ndr_id)
 );
+
+-- Already handled in the TMS, so we do not write to the customer. Added later, so databases from before are upgraded.
+ALTER TABLE ndrs ADD COLUMN IF NOT EXISTS skipped BOOLEAN NOT NULL DEFAULT FALSE;
 
 -- One conversation per failed delivery.
 CREATE TABLE IF NOT EXISTS conversations (
