@@ -6,6 +6,7 @@ what to do next, saves it in the TMS, and gives the difficult cases to the ops d
 - [Discovery note](docs/discovery.md)
 - [TMS behaviour we verified](docs/tms-findings.md)
 - [Evaluation: accuracy and cost per rescue](docs/evaluation.md)
+- [Hosting: comparison, setup and checks](docs/deploy.md)
 
 ## Run it
 
@@ -19,6 +20,8 @@ Open http://localhost:3000 and log in. "New test failure" creates a failed deliv
 chat" lets you answer as the customer. No real WhatsApp message is ever sent.
 
 Without `DATABASE_URL` the data is kept in `.data`. Without `ANTHROPIC_API_KEY` the agent uses its rules only.
+
+`docker compose up --build` runs the production setup instead, with a real Postgres, on http://localhost:3100.
 
 ## How it works
 
