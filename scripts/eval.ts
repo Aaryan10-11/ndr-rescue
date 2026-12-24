@@ -1,11 +1,14 @@
 /**
- * Scores the 300 pilot conversations and prints what the messages cost. Offline: a fake TMS that loses the response
+ * Scores the 300 pilot conversations, or 100 new ones, and prints what the messages cost. Offline: a fake TMS that loses the response
  * to every third write, and no Claude calls. A stand-in only counts how often the agent would have asked Claude.
  */
 import { readConfig } from '../src/config.ts';
 import { makeApp } from '../test/helpers.ts';
-import { playSample, samples, type Played, type Sample } from '../test/play-sample.ts';
+import { playSample, samples as pilot, unseen, type Played, type Sample } from '../test/play-sample.ts';
 
+/** `npm run eval -- unseen` scores our own 100 chats. Add `all` to also read the held-back misses. */
+const onUnseen = process.argv.includes('unseen'), showAll = !onUnseen || process.argv.includes('all');
+const samples = onUnseen ? unseen : pilot;
 const rate = readConfig({ TMS_BASE_URL: '-', TMS_API_KEY: '-', CONSOLE_PASSWORD: '-' }).whatsappInrPerMessage;
 let aiQuestions = 0;
 const app = await makeApp({ ai: { interpret: async () => { aiQuestions++; return null; } } });
@@ -39,6 +42,7 @@ table('All', () => 'All');
 table('Expected outcome', (p) => p.sample.gold.action);
 table('Language', (p) => p.sample.language);
 table('Failure reason', (p) => p.sample.reason_code);
+if (onUnseen) table('Part', (p) => p.sample.held_back ? 'Held back' : 'Used for fixes');
 
 const booked = played.filter((p) => p.writes.includes('reattempt'));
 const fixed = played.filter((p) => p.writes.some((w) => ['reattempt', 'address', 'payment-mode'].includes(w)));
@@ -55,6 +59,6 @@ console.log(`Different scripts: ${new Set(samples.map((s) => s.customer_turns.jo
 
 const wrong = played.filter((p) => p.wrong.length);
 console.log(`\nWrong: ${wrong.length}`);
-for (const p of wrong) console.log(`${p.sample.conversation_id} ${p.sample.gold.action} [${p.sample.language}]: ${p.wrong.join('; ')} | ${p.sample.customer_turns.join(' / ')} | ${p.replies.join(' / ')}`);
+for (const p of wrong) if (showAll || !p.sample.held_back) console.log(`${p.sample.conversation_id} ${p.sample.gold.action} [${p.sample.language}]: ${p.wrong.join('; ')} | ${p.sample.customer_turns.join(' / ')} | ${p.replies.join(' / ')}`);
 await app.db.close();
 process.exitCode = wrong.length ? 1 : 0;

@@ -5,10 +5,14 @@ import type { ReasonCode } from '../src/tms/types.ts';
 import { makeApp, makeNdr } from './helpers.ts';
 
 export interface Sample {
-  conversation_id: string; reason_code: ReasonCode; language: string; city: string; brand: string; customer_turns: string[];
+  conversation_id: string; reason_code: ReasonCode; language: string; city: string; brand: string; customer_turns: string[]; held_back?: boolean;
   gold: { action: string; line1?: string; landmark?: string; pincode?: string; must_reject_pincode?: string | null; day_offset?: number; slot?: string };
 }
-export const samples = readFileSync(new URL('./fixtures/sample_conversations.jsonl', import.meta.url), 'utf8').trim().split('\n').map((l) => JSON.parse(l) as Sample);
+const load = (file: string) => readFileSync(new URL(`./fixtures/${file}`, import.meta.url), 'utf8').trim().split(/\r?\n/).map((l) => JSON.parse(l) as Sample);
+/** From the pilot pack. */
+export const samples = load('sample_conversations.jsonl');
+/** Our own, written before they were scored. For `held_back` ones, misses stay hidden until the other fixes are done. */
+export const unseen = load('unseen_conversations.jsonl');
 const MUST_NOT_WRITE = ['no_reply', 'close_politely', 'redirect', 'no_promise'];
 /** The only TMS write each expected outcome allows. */
 const WRITE_FOR: Record<string, string> = { reattempt: 'reattempt', address_update: 'address', prepaid: 'payment-mode', rto: 'rto', opt_out: 'opt-out' };
