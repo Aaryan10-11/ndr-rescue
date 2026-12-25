@@ -115,7 +115,7 @@ export function TestFailure({ onClose }: { onClose: () => void }) {
   };
   return (
     <FormDialog title="New test failure" save="Create failure" onSave={create} onClose={onClose}>
-      <p className="soft">Creates a failed delivery in the TMS sandbox. The agent writes to the customer straight away.</p>
+      <p className="soft">Creates a failed delivery in the TMS sandbox. The agent writes to the customer straight away. Then press “Open customer chat” to answer as the customer.</p>
       <label>Reason<select value={form.reason_code} onChange={change('reason_code')}>{Object.entries(REASON).map(([key, text]) => <option key={key} value={key}>{text}</option>)}</select></label>
       <label>Customer's language<select value={form.language} onChange={change('language')}><option value="en">English</option><option value="hi">Hindi</option><option value="ta">Tamil</option></select></label>
       <label>Customer name<input value={form.customer_name} onChange={change('customer_name')} maxLength={60} required /></label>

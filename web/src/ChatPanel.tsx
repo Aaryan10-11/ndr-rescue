@@ -16,7 +16,6 @@ export function ChatPanel({ c, act }: { c: Detail; act: Act }) {
     <section className="card chat" aria-label="Conversation">
       <header>
         <h2><Icon name="chat" />Conversation</h2>
-        <a className="icon-button" href={customerLink(c.id)} target="_blank" rel="noreferrer" aria-label="Open the customer's side of this chat" title="Open the customer's side of this chat"><Icon name="open" /></a>
         <Menu className="soft-button" label={<>Language: {LANGUAGE[c.language]}<Icon name="down" size={16} /></>}>
           {(close) => (
             <>
@@ -28,6 +27,7 @@ export function ChatPanel({ c, act }: { c: Detail; act: Act }) {
           )}
         </Menu>
       </header>
+      <CustomerSide c={c} />
 
       <div className="messages" ref={messages} role="log" aria-label="Messages" tabIndex={0}>
         {c.messages.map((m, i) => (
@@ -44,6 +44,17 @@ export function ChatPanel({ c, act }: { c: Detail; act: Act }) {
       {problem && <p className="error pad" role="alert">{problem}</p>}
       <Composer c={c} act={act} onProblem={setProblem} />
     </section>
+  );
+}
+
+/** The way to the customer's page, where a visitor can play the customer. */
+function CustomerSide({ c }: { c: Detail }) {
+  const closed = c.opted_out || c.status === 'removed'; // Nobody answers there any more.
+  return (
+    <div className="customer-side">
+      <p>{closed ? <b>See what the customer sees</b> : <><b>Try it as the customer</b> <span>Reply in their chat and watch it appear here.</span></>}</p>
+      <a className="button" href={customerLink(c.id)} target="_blank" rel="noreferrer"><Icon name="chat" size={18} />Open customer chat<Icon name="open" size={15} /><span className="hidden">(opens in a new tab)</span></a>
+    </div>
   );
 }
 
