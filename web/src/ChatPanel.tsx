@@ -1,6 +1,7 @@
 /** Middle column: the conversation, its outcome and the message box. */
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Icon, WhatsAppMark } from './icons.tsx';
+import { customerLink } from './api.ts';
+import { Icon } from './icons.tsx';
 import { calendarDay, fullDay, LANGUAGE, time } from './labels.ts';
 import { Menu, PincodeCheck } from './parts.tsx';
 import type { Act, Detail, Message } from './types.ts';
@@ -9,13 +10,13 @@ export function ChatPanel({ c, act }: { c: Detail; act: Act }) {
   const [problem, setProblem] = useState('');
   const messages = useRef<HTMLDivElement>(null);
   useEffect(() => { messages.current?.scrollTo(0, messages.current.scrollHeight); }, [c.messages.length, c.outcome]);
-  const writer = (m: Message) => (m.author === 'customer' ? '' : m.author === 'agent' ? 'Agent' : m.by_name || 'Desk');
+  const writer = (m: Message) => (m.author === 'customer' ? 'Customer' : m.author === 'agent' ? 'Agent' : `${m.by_name || 'Desk'} (desk)`);
+  const newDay = (i: number) => i === 0 || fullDay(c.messages[i]!.at) !== fullDay(c.messages[i - 1]!.at);
   return (
-    <section className="card chat" aria-label="WhatsApp conversation">
+    <section className="card chat" aria-label="Conversation">
       <header>
-        <WhatsAppMark />
-        <h2>WhatsApp Conversation</h2>
-        <a className="icon-button" href={`/chat/${c.id}`} target="_blank" rel="noreferrer" aria-label="Open the customer's side of this chat" title="Open the customer's side of this chat"><Icon name="open" /></a>
+        <h2><Icon name="chat" />Conversation</h2>
+        <a className="icon-button" href={customerLink(c.id)} target="_blank" rel="noreferrer" aria-label="Open the customer's side of this chat" title="Open the customer's side of this chat"><Icon name="open" /></a>
         <Menu className="soft-button" label={<>Language: {LANGUAGE[c.language]}<Icon name="down" size={16} /></>}>
           {(close) => (
             <>
@@ -30,13 +31,10 @@ export function ChatPanel({ c, act }: { c: Detail; act: Act }) {
 
       <div className="messages" ref={messages} role="log" aria-label="Messages" tabIndex={0}>
         {c.messages.map((m, i) => (
-          <div key={m.id} className="line">
-            {(i === 0 || fullDay(m.at) !== fullDay(c.messages[i - 1]!.at)) && <p className="date">{fullDay(m.at)}</p>}
-            <div className={`bubble ${m.author === 'customer' ? 'in' : 'out'}`}>
-              {m.author === 'human' && <b className="writer">{writer(m)}, desk</b>}
-              <p dir="auto">{m.text}</p>
-              <time>{time(m.at)}{m.author !== 'customer' && <Icon name="check" size={14} />}</time>
-            </div>
+          <div key={m.id} className={`line ${m.author}`}>
+            {newDay(i) && <p className="date">{fullDay(m.at)}</p>}
+            {(newDay(i) || writer(m) !== writer(c.messages[i - 1]!)) && <b className="writer">{writer(m)}</b>}
+            <div className="message"><p dir="auto">{m.text}</p><time>{time(m.at)}</time></div>
           </div>
         ))}
         {!c.messages.length && <p className="date">No message was sent</p>}
@@ -60,7 +58,7 @@ function Outcome({ c }: { c: Detail }) {
       <h3><span className="badge"><Icon name={c.outcome === 'rto' ? 'back' : 'check'} size={17} /></span>NDR Outcome – {c.outcome === 'rto' ? 'Return to Seller' : 'Rescheduled'}<span className="tag">Resolved</span></h3>
       <dl>
         {c.booked && <><dt><Icon name="calendar" size={18} />New delivery slot</dt><dd>{calendarDay(c.booked.date)}, {c.booked.slot}</dd></>}
-        {c.booked && <><dt><Icon name="pin" size={18} />Address</dt><dd>{c.address_changed ? 'Updated' : 'No change'} ({c.address.pincode}) <PincodeCheck pincode={c.address.pincode} short /></dd></>}
+        {c.booked && <><dt><Icon name="pin" size={18} />Address</dt><dd>{c.address_changed ? 'Updated' : 'No change'} {c.address.pincode && <>({c.address.pincode}) <PincodeCheck pincode={c.address.pincode} short /></>}</dd></>}
         <dt><Icon name="list" size={18} />Remarks</dt><dd>{remark}</dd>
       </dl>
     </section>
@@ -72,7 +70,7 @@ const EMOJI = ['🙏', '👍', '😊', '📦', '🚚', '📍', '✅', '🕒', '�
 function Composer({ c, act, onProblem }: { c: Detail; act: Act; onProblem: (text: string) => void }) {
   const [draft, setDraft] = useState(''), [sending, setSending] = useState(false);
   const input = useRef<HTMLInputElement>(null);
-  const blocked = c.opted_out || c.handled_by !== 'human';
+  const removed = c.status === 'removed', blocked = removed || c.opted_out || c.handled_by !== 'human';
   const add = (text: string) => { setDraft((old) => (old ? `${old} ${text}` : text)); input.current?.focus(); };
   const send = async (event: FormEvent) => {
     event.preventDefault();
@@ -83,7 +81,7 @@ function Composer({ c, act, onProblem }: { c: Detail; act: Act; onProblem: (text
     if (!problem) setDraft('');
   };
   if (blocked) return (
-    <p className="composer closed">{c.opted_out ? 'This customer sent STOP. Nobody can message them.' : 'The agent is answering. Press Human Takeover to write yourself.'}</p>
+    <p className="composer closed">{removed ? 'Restore this chat to write in it.' : c.opted_out ? 'This customer sent STOP. Nobody can message them.' : 'The agent is answering. Press Human Takeover to write yourself.'}</p>
   );
   return (
     <form className="composer" onSubmit={send}>

@@ -130,6 +130,25 @@ def test_house_numbers_and_street_names_are_not_dates_or_times():
     assert (with_time.address["line1"], with_time.slot) == ("Flat 12 MG Road", "evening")
 
 
+@pytest.mark.parametrize("expect", [None, "line1", "landmark", "pincode"])
+@pytest.mark.parametrize(
+    "text",
+    ["can I get 20% discount?", "Give me 200 rupees off", "₹200 off milega?", "refund milega kya", "Free delivery do",
+     "refund me 10000 rs", "Rs 200 off", "give 200 rs off", "मुझे 20% छूट चाहिए", "20% தள்ளுபடி கிடைக்குமா?"],
+)  # fmt: skip
+def test_a_question_about_money_is_never_read_as_an_address(text, expect):
+    meaning = read(text, True, expect)
+    assert not meaning.address
+    assert meaning.discount
+
+
+def test_an_address_next_to_a_question_about_money_is_still_read():
+    both = read("Flat 7B, Rose Villa, can I get 20% discount, 400050", collecting=True)
+    assert (both.address["line1"], both.address["pincode"], both.discount) == ("Flat 7B, Rose Villa", "400050", True)
+    assert read("Shop 4, Off Hill Road", True, "line1").address["line1"] == "Shop 4, Off Hill Road"
+    assert read("12 RS Puram, 641002", collecting=True).address["line1"] == "12 RS Puram"
+
+
 def test_no_landmark_in_hindi_is_not_read_as_an_address():
     assert "कोई" not in str(read("कोई लैंडमार्क नहीं", True, "landmark").address)
 

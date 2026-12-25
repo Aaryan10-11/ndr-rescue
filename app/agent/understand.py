@@ -92,7 +92,7 @@ OFF_TOPIC = matcher(
     r"படம்|பாடல்|நல்ல போன்|நல்ல ஃபோன்",
 )
 DISCOUNT = matcher(
-    r"discount\w*|refund\w*|cash ?back|% off|percent off|offer|coupon|free delivery|free|compensation|"
+    r"discount\w*|refund\w*|cash ?back|% off|percent off|knock off|\d+ (?:(?:rupees|rs|rupaye) )?(?:off|kam|less)|offer|coupon|free delivery|free|compensation|"
     r"less price|kam karo|kam kar do|sasta|muft|paise wapas|paisa wapas|thallupadi",
     r"\d ?%|छूट|डिस्काउंट|रिफंड|रिफ़ंड|मुफ़्त|मुफ्त|पैसे वापस|कैशबैक|தள்ளுபடி|ரீஃபண்ட்|பணத்தை திருப்பி|இலவச",
 )

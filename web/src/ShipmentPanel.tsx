@@ -5,6 +5,8 @@ import { calendarDay, dayTime, detail, EVENT, masked, REASON, wholeRupees } from
 import { CardTitle, PincodeCheck } from './parts.tsx';
 import type { Detail } from './types.ts';
 
+const HIDDEN = 'Hidden for guests'; // The server leaves these fields empty.
+
 export function ShipmentPanel({ c }: { c: Detail }) {
   const [copied, setCopied] = useState(false), [showName, setShowName] = useState(false);
   const copy = async () => {
@@ -42,7 +44,7 @@ export function ShipmentPanel({ c }: { c: Detail }) {
         </div>
         <dl className="facts">
           <dt>Name:</dt><dd>{showName ? c.customer.name : masked(c.customer.name)}</dd>
-          <dt>Phone:</dt><dd>{c.customer.phone}</dd>
+          <dt>Phone:</dt><dd>{c.customer.phone || HIDDEN}</dd>
         </dl>
       </div>
 
@@ -51,8 +53,12 @@ export function ShipmentPanel({ c }: { c: Detail }) {
           <CardTitle icon="pin">Delivery Address</CardTitle>
           {c.address_changed && <span className="pill small rescued">Updated</span>}
         </div>
-        <p className="indent">{line1}{landmark && `, ${landmark}`}, {city} – {pincode}</p>
-        <p className="indent"><PincodeCheck pincode={pincode} /></p>
+        {line1 ? (
+          <>
+            <p className="indent">{line1}{landmark && `, ${landmark}`}, {city} – {pincode}</p>
+            <p className="indent"><PincodeCheck pincode={pincode} /></p>
+          </>
+        ) : <p className="indent">{HIDDEN}, {city}</p>}
       </div>
 
       <div className="block">

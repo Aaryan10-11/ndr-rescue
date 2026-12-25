@@ -11,8 +11,9 @@ from app.database import Database
 Reason = Literal[
     "CUSTOMER_NOT_REACHABLE", "ADDRESS_ISSUE", "FUTURE_DELIVERY_REQUESTED", "CUSTOMER_REFUSED", "COD_NOT_READY"
 ]
-Status = Literal["escalated", "needs_desk", "with_desk", "waiting", "saving", "rescued", "returned", "opted_out", "closed"]  # fmt: skip
+Status = Literal["escalated", "needs_desk", "with_desk", "waiting", "saving", "rescued", "returned", "opted_out", "closed", "removed"]  # fmt: skip
 STATUS_SQL = """CASE
+  WHEN c.removed_at IS NOT NULL THEN 'removed'
   WHEN c.escalated IS NOT NULL THEN 'escalated'
   WHEN c.handled_by = 'human' AND (c.outcome IS NULL OR c.needs_human IS NOT NULL) THEN 'with_desk'
   WHEN c.needs_human IS NOT NULL THEN 'needs_desk'
@@ -24,6 +25,8 @@ STATUS_SQL = """CASE
 # Someone must act on these, so they come first in the queue.
 URGENT_SQL = f"{STATUS_SQL} IN ('escalated', 'needs_desk')"
 PAGE_SIZE = 50
+# Why a chat went to the desk (see decide.py) when the customer is the one waiting for a person.
+ASKED_FOR_PERSON = ["Customer asked for a person", "Customer wants a change after the outcome was saved"]
 # Sentences the desk can put in the message box. They come from the agent's own texts, in the chat's language.
 READY_REPLIES = ("askWhen", "askAddress", "askPincode", "askKeepOrReturn")
 
@@ -46,7 +49,9 @@ async def list_conversations(db: Database, filters: Filters) -> dict:
         "language": "c.language = ?",
         "search": "(strpos(lower(c.awb), lower(?)) > 0 OR strpos(lower(n.event->'customer'->>'name'), lower(?)) > 0)",
     }
-    where, params = [], []
+    params: list = []
+    # Deleted chats only show up when someone asks for them.
+    where = [] if filters.status == "removed" else ["c.removed_at IS NULL"]
     for name, condition in conditions.items():
         value = getattr(filters, name)
         if value:
@@ -61,7 +66,7 @@ async def list_conversations(db: Database, filters: Filters) -> dict:
         f"""SELECT c.id, c.awb, n.brand, n.reason_code AS reason, n.city, n.event->'customer'->>'name' AS name,
               c.language, COALESCE(c.escalated, c.needs_human) AS needs_human, {STATUS_SQL} AS status, c.last_message_at AS last_at,
               c.last_message_by AS last_by,
-              (SELECT left(m.text, 120) FROM messages m WHERE m.conversation_id = c.id ORDER BY m.id DESC LIMIT 1)
+              (SELECT m.text FROM messages m WHERE m.conversation_id = c.id ORDER BY m.id DESC LIMIT 1)
                 AS last_text
             {tables} ORDER BY {URGENT_SQL} DESC, c.last_message_at DESC, c.id
             LIMIT {PAGE_SIZE} OFFSET {(filters.page - 1) * PAGE_SIZE}""",
@@ -89,7 +94,17 @@ async def get_alerts(db: Database) -> dict:
             FROM conversations c JOIN ndrs n USING (tenant_id, ndr_id)
             WHERE {URGENT_SQL} ORDER BY c.last_message_at DESC, c.id LIMIT 6"""
     )
+    # For the banner: customers who wait for a person and whom nobody has taken over. Longest wait first.
+    waiting = await db.query(
+        f"""SELECT c.id, c.awb, n.event->'customer'->>'name' AS name, c.needs_human AS reason,
+              COALESCE((SELECT max(e.at) FROM events e WHERE e.tenant_id = c.tenant_id AND e.ndr_id = c.ndr_id
+                        AND e.type = 'SENT_TO_DESK'), c.last_message_at) AS since
+            FROM conversations c JOIN ndrs n USING (tenant_id, ndr_id)
+            WHERE {STATUS_SQL} = 'needs_desk' AND c.needs_human = ANY($1::text[]) ORDER BY since, c.id LIMIT 20""",
+        ASKED_FOR_PERSON,
+    )
     return {
+        "waiting": [dict(row) for row in waiting],
         "urgent": counts[0]["urgent"],
         "queue": counts[0]["urgent"] + counts[0]["with_desk"],
         "rows": [dict(row) for row in rows],
@@ -176,8 +191,8 @@ async def get_metrics(db: Database, whatsapp_inr_per_message: float) -> dict:
         db.query("SELECT count(*) AS n FROM ndrs"),
         db.query(
             f"""SELECT {counts}, count(*) FILTER (WHERE c.outcome = 'opted_out') AS opted_out,
-                  count(*) FILTER (WHERE c.needs_human IS NOT NULL
-                                   OR c.escalated IS NOT NULL OR (c.handled_by = 'human' AND c.outcome IS NULL)) AS desk,
+                  count(*) FILTER (WHERE c.removed_at IS NULL AND (c.needs_human IS NOT NULL
+                                   OR c.escalated IS NOT NULL OR (c.handled_by = 'human' AND c.outcome IS NULL))) AS desk,
                   percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM c.resolved_at - n.attempted_at))
                     AS resolve_seconds,
                   percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM c.resolved_at - c.created_at))

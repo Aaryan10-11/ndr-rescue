@@ -5,7 +5,7 @@ export const REASON: Record<string, string> = {
 export const LANGUAGE: Record<string, string> = { en: 'English', hinglish: 'Hinglish', hi: 'Hindi', ta: 'Tamil' };
 export const STATUS: Record<string, string> = {
   escalated: 'Escalated', needs_desk: 'Needs a person', with_desk: 'With the desk', waiting: 'In rescue', saving: 'Saving to TMS',
-  rescued: 'Rescheduled', returned: 'Returning to seller', opted_out: 'Opted out', closed: 'Closed',
+  rescued: 'Rescheduled', returned: 'Returning to seller', opted_out: 'Opted out', closed: 'Closed', removed: 'Deleted',
 };
 export const EVENT: Record<string, string> = {
   DELIVERY_FAILED: 'Delivery attempt failed', AGENT_MESSAGE: 'Message sent', CUSTOMER_MESSAGE: 'Message received', HUMAN_MESSAGE: 'Message sent by the desk',
@@ -14,12 +14,13 @@ export const EVENT: Record<string, string> = {
   SENT_TO_DESK: 'Sent to the desk', HUMAN_TOOK_OVER: 'Desk took over', HANDED_BACK_TO_AGENT: 'Handed back to the agent',
   TMS_WRITE_DELAYED: 'TMS did not answer, will retry', TMS_REJECTED: 'TMS did not accept', NOTE_ADDED: 'Note added',
   ESCALATED: 'Escalated', ESCALATION_ENDED: 'Escalation ended', LANGUAGE_CHANGED: 'Language changed',
+  REMOVED_FROM_QUEUE: 'Deleted from the queue', BACK_IN_QUEUE: 'Back in the queue', TEST_FAILURE_CREATED: 'Test failure created',
 };
 /** The filter above the audit trail. */
 export const EVENT_GROUPS: Record<string, string[]> = {
   'Saved in TMS': ['REATTEMPT_SCHEDULED', 'ADDRESS_UPDATED', 'SWITCHED_TO_PREPAID', 'RTO_CONFIRMED', 'CUSTOMER_OPTED_OUT', 'TMS_WRITE_DELAYED', 'TMS_REJECTED'],
   Messages: ['AGENT_MESSAGE', 'CUSTOMER_MESSAGE', 'HUMAN_MESSAGE', 'REMINDER_SENT'],
-  'Desk work': ['SENT_TO_DESK', 'HUMAN_TOOK_OVER', 'HANDED_BACK_TO_AGENT', 'NOTE_ADDED', 'ESCALATED', 'ESCALATION_ENDED', 'LANGUAGE_CHANGED'],
+  'Desk work': ['SENT_TO_DESK', 'HUMAN_TOOK_OVER', 'HANDED_BACK_TO_AGENT', 'NOTE_ADDED', 'ESCALATED', 'ESCALATION_ENDED', 'LANGUAGE_CHANGED', 'REMOVED_FROM_QUEUE', 'BACK_IN_QUEUE', 'TEST_FAILURE_CREATED'],
 };
 export const ESCALATION_REASONS = ['Customer wants a call', 'Courier complaint', 'Address cannot be found', 'Payment problem', 'Other'];
 
@@ -43,6 +44,9 @@ export const masked = (name: string) => name.split(/\s+/).map((word) => word.cha
 /** "Asha Verma" -> "Asha V." */
 export const shortName = (name: string) => { const [first, ...rest] = name.split(/\s+/); return rest.length ? `${first} ${rest.at(-1)!.charAt(0)}.` : first!; };
 export const initials = (name: string) => name.split(/\s+/).map((word) => word.charAt(0)).slice(0, 2).join('').toUpperCase();
+
+/** "4 min ago" */
+export const ago = (at: string) => { const seconds = Math.max(0, (Date.now() - Date.parse(at)) / 1000); return seconds < 60 ? 'just now' : `${duration(seconds)} ago`; };
 
 export function duration(seconds: number | null): string {
   if (seconds === null) return '–';

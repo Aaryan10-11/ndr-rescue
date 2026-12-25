@@ -18,7 +18,7 @@ PAGES_PER_RUN = 8
 CHATS_PER_RUN = 10
 
 # Our message was the last one, and the chat still needs an answer.
-QUIET = """outcome IS NULL AND handled_by = 'agent' AND needs_human IS NULL AND last_message_by <> 'customer'
+QUIET = """outcome IS NULL AND removed_at IS NULL AND handled_by = 'agent' AND needs_human IS NULL AND last_message_by <> 'customer'
            AND state->>'status' IN ('open', 'confirming')"""
 
 

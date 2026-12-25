@@ -10,7 +10,7 @@ type Open = 'reschedule' | 'address' | 'prepaid' | 'rto' | null;
 
 export function Actions({ c, act }: { c: Detail; act: Act }) {
   const [open, setOpen] = useState<Open>(null), [problem, setProblem] = useState(''), [busy, setBusy] = useState(false);
-  const mine = c.handled_by === 'human', saving = c.status === 'saving';
+  const mine = c.handled_by === 'human', removed = c.status === 'removed', saving = c.status === 'saving' || removed;
   const booked = c.outcome === 'reattempt', returned = c.outcome === 'rto';
 
   const toggleTakeover = async () => { setBusy(true); setProblem(await act(mine ? 'handback' : 'takeover')); setBusy(false); };
@@ -18,7 +18,7 @@ export function Actions({ c, act }: { c: Detail; act: Act }) {
   const save = async (action: string, body?: object) => (mine ? '' : await act('takeover')) || act(action, body);
   const close = () => setOpen(null);
 
-  const note = saving ? 'Saving an answer in the TMS. This retries by itself.'
+  const note = removed ? 'Restore this chat to work on it again.' : saving ? 'Saving an answer in the TMS. This retries by itself.'
     : returned ? 'The parcel is going back to the seller. Nothing can be changed here.'
     : booked ? 'The delivery is booked. The address and payment can still be changed.'
     : c.opted_out ? 'The customer opted out. You can save a change, but nobody can message them.'
@@ -27,7 +27,7 @@ export function Actions({ c, act }: { c: Detail; act: Act }) {
     <section className="card" aria-label="Shipment actions">
       <CardTitle icon="bolt">Shipment Actions</CardTitle>
       <div className="actions">
-        <button className="takeover" disabled={busy} onClick={() => void toggleTakeover()}><Icon name="person" />{mine ? 'Hand Back to Agent' : 'Human Takeover'}</button>
+        <button className="takeover" disabled={busy || removed} onClick={() => void toggleTakeover()}><Icon name="person" />{mine ? 'Hand Back to Agent' : 'Human Takeover'}</button>
         <button className="go" disabled={saving || booked || returned} onClick={() => setOpen('reschedule')}><Icon name="calendar" />Reschedule Delivery</button>
         <button disabled={saving || returned} onClick={() => setOpen('address')}><Icon name="pencil" />Edit Address</button>
         <button disabled={saving || returned || c.prepaid} onClick={() => setOpen('prepaid')}><Icon name="card" />{c.prepaid ? 'Already Prepaid' : 'Switch to Prepaid'}</button>

@@ -5,7 +5,7 @@ import { api, useLive, type ApiError } from './api.ts';
 import { ChatPanel } from './ChatPanel.tsx';
 import { Icon } from './icons.tsx';
 import { ESCALATION_REASONS, LANGUAGE, shortName } from './labels.ts';
-import { Menu, Status } from './parts.tsx';
+import { DeleteChat, Menu, Status } from './parts.tsx';
 import { ShipmentPanel } from './ShipmentPanel.tsx';
 import type { Act, Detail, List } from './types.ts';
 
@@ -16,25 +16,39 @@ export function Workspace({ id, onChange }: { id: string; onChange: () => void }
   const { data: c, error, set } = useLive<Detail>(path, 3000);
   const [tab, setTab] = useState<keyof typeof TABS>('chat'); // Phones show one column at a time.
 
+  const [deleting, setDeleting] = useState(false), [problem, setProblem] = useState('');
+
   const act: Act = async (action, body = {}) => {
     try { set(await api<Detail>(`${path}/${action}`, body)); onChange(); return ''; }
     catch (e) { return (e as ApiError).message; }
   };
 
-  if (!c) return <main className="center">{error ? <p role="alert">{error.message} <a href="#/queue">Open the queue</a></p> : <p>Loading the shipment…</p>}</main>;
+  const run = async (action: string) => setProblem(await act(action));
+
+  if (!c) return <main className="center">{error ? <p role="alert">{error.message} <a href="#/">Back to the dashboard</a></p> : <p>Loading the shipment…</p>}</main>;
+  const removed = c.status === 'removed';
   return (
     <main className="workspace">
       <div className="bar">
-        <h1>Shipment Workspace</h1>
+        <a className="button" href="#/"><Icon name="back" size={18} />Dashboard</a>
+        <h1>Shipment</h1>
         <Search />
         <span className="grow" />
         <span className="pill big plain">AWB: <b>{c.awb}</b></span>
         <Status value={c.status} />
         <span className="pill big rescued"><Icon name="globe" />{LANGUAGE[c.language]}</span>
-        <Escalate c={c} act={act} />
+        {!removed && <Escalate c={c} act={act} />}
+        {!removed && <button className="icon-button" onClick={() => setDeleting(true)} aria-label="Delete from the queue" title="Delete from the queue"><Icon name="trash" /></button>}
       </div>
       {error && <p className="notice" role="alert">{error.message} You see the last known state.</p>}
-      {(c.escalated || c.needs_human) && <p className="notice">{c.escalated ? `Escalated: ${c.escalated}` : c.needs_human}</p>}
+      {removed && <div className="notice"><p>This chat was deleted from the queue. The agent does not write to this customer.</p><button onClick={() => void run('restore')}>Restore</button></div>}
+      {!removed && (c.escalated || c.needs_human) && (
+        <div className="notice">
+          <p>{c.escalated ? `Escalated: ${c.escalated}` : c.needs_human}</p>
+          {c.handled_by === 'agent' && !c.opted_out && <button onClick={() => void run('takeover')}>Take over chat</button>}
+        </div>
+      )}
+      {problem && <p className="error pad" role="alert">{problem}</p>}
       <div className="tabs" role="group" aria-label="Part of the workspace">
         {Object.entries(TABS).map(([key, name]) => <button key={key} aria-pressed={tab === key} onClick={() => setTab(key as keyof typeof TABS)}>{name}</button>)}
       </div>
@@ -43,6 +57,7 @@ export function Workspace({ id, onChange }: { id: string; onChange: () => void }
         <ChatPanel c={c} act={act} />
         <div className="side"><Actions c={c} act={act} /><Notes c={c} act={act} /><AuditTrail c={c} /></div>
       </div>
+      {deleting && <DeleteChat id={c.id} awb={c.awb} name={shortName(c.customer.name)} onDone={() => { onChange(); location.hash = '#/'; }} onClose={() => setDeleting(false)} />}
     </main>
   );
 }

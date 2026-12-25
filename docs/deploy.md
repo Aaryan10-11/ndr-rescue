@@ -83,7 +83,7 @@ it awake, so close the tab when you are done.
        $env:APP_URL = "https://<address>"
        python -m scripts.check_hooks
 
-4. Log in to the console, create a test failure, and answer it from a phone.
+4. Press "Open demo console", create a test failure, and answer it from a phone.
 5. In cron-job.org press "Test run". The answer must be 202.
 6. Set `OUTREACH_PER_HOUR` to `30` and redeploy, because Vercel reads changed settings only in a new deployment.
    New chats must appear within about 20 minutes, between 9:00 and 21:00 in India.
@@ -91,6 +91,7 @@ it awake, so close the tab when you are done.
 ## While it is live (until 31 January)
 
 - **New version:** push to `main`.
+- **Guests:** anyone with the link can use the console without a password. Set `GUEST_ACCESS` to `false` and redeploy to end that.
 - **Logs:** in the Vercel project. They hold routes and status codes, never messages, numbers or keys.
 - **Once a week:** look at Usage in Vercel and compute hours in Neon.
 - **cron-job.org turns a job off after more than 25 failures.** Turn on its email alert.

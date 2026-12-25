@@ -89,6 +89,8 @@ ALTER TABLE events ADD COLUMN IF NOT EXISTS by_name TEXT NOT NULL DEFAULT '';
 ALTER TABLE messages ADD COLUMN IF NOT EXISTS by_name TEXT NOT NULL DEFAULT '';
 -- Why the desk lead must look at this chat. Empty when it is not escalated.
 ALTER TABLE conversations ADD COLUMN IF NOT EXISTS escalated TEXT;
+-- When the desk deleted this chat from the queue. The row stays: without it the next poll would write to the customer again.
+ALTER TABLE conversations ADD COLUMN IF NOT EXISTS removed_at TIMESTAMPTZ;
 
 -- What the desk writes for itself. Customers and the AI never see it.
 CREATE TABLE IF NOT EXISTS notes (

@@ -53,12 +53,24 @@ INTENT = matcher(
     r"ஆம்|இல்லை|ரத்து|\?",
 )
 
+# "Can I get 20% discount?" has a number, but it is no address. "RS Puram" is a place, so "rs" needs an amount.
+MONEY = matcher(
+    r"rs\.? ?\d+|\d+ ?rs(?= (?:off|kam|less|do|de)|$)|rupees?|rupaye|percent|off|cash|cash ?back|discount\w*|refund\w*|"
+    r"coupon|free delivery|muft|sasta|thallupadi",
+    r"%|₹|रुपय|रुपए|छूट|प्रतिशत|डिस्काउंट|रिफंड|रिफ़ंड|मुफ़्त|मुफ्त|पैसे वापस|कैशबैक|"
+    r"ரூபாய்|தள்ளுபடி|சதவீத|ரீஃபண்ட்|பணத்தை திருப்பி|இலவச",
+)
+
 ABBREVIATION = regex.compile(r"\b(h|d|no|st|rd|opp|apt|dr|mr|mrs|nr|bldg|pvt)\.\s*", I)
 PIN_LABEL = r"(?:pin ?code|pin|postal code|zip|पिन ?कोड|पिन|பின் ?கோடு|பின்)(?: ?(?:number|no|is|hai|है|:|-))*"
 LABELLED_PIN = regex.compile(rf"{PIN_LABEL} ?(\d[\d ]{{1,7}}\d)(?!\d)", I)
 SIX_DIGITS = regex.compile(r"(?<![\d/-])(\d{3} \d{3}|\d{6})(?![\d/])")
-FIVE_OR_SEVEN_DIGITS = regex.compile(r"(?<![\d/-])(\d{5}|\d{7})(?![\d/])")
-ANY_NUMBER = regex.compile(r"(?<!\d)(\d{3,8})(?!\d)")
+# "200 rupees" and "₹200" are prices, not wrong pincodes.
+NOT_A_PRICE_BEFORE, NOT_A_PRICE_AFTER = r"(?<!(?:₹|\brs\.?) ?)", r"(?! ?(?:%|rs|rupe|rupa|percent|रुप|ரூபா))"
+FIVE_OR_SEVEN_DIGITS = regex.compile(
+    rf"(?<![\d/-]){NOT_A_PRICE_BEFORE}(\d{{5}}|\d{{7}})(?![\d/]){NOT_A_PRICE_AFTER}", I
+)
+ANY_NUMBER = regex.compile(rf"(?<!\d){NOT_A_PRICE_BEFORE}(\d{{3,8}})(?!\d){NOT_A_PRICE_AFTER}", I)
 LABEL_LEFT_OVER = regex.compile(rf"{PIN_LABEL}(?=\s*(?:,|$))", I)
 
 NO_LANDMARK_WORDS = regex.compile(
@@ -168,12 +180,13 @@ def _take_street_and_city(text: str, found: ParsedAddress, collecting: bool) -> 
             if part.lower() in CITIES:
                 found.parts["city"] = CITIES[part.lower()]
                 continue
-            about_time = _is_about_time(part)
+            # Dates and discounts have numbers too, but they are not a street.
+            other_topic = _is_about_time(part) or _is_about_money(part)
             has_number, marked = regex.search(r"\d", part), MARKER.search(part)
-            starts = has_number and (marked or collecting) and not about_time
+            starts = has_number and (marked or collecting) and not other_topic
             continues = (
                 street
-                and not about_time
+                and not other_topic
                 and not INTENT.search(part)
                 and not FILLER.search(part)
                 and len(part.split(" ")) <= 6
@@ -194,7 +207,7 @@ def _take_bare_reply(found: ParsedAddress, expect: str | None) -> None:
     reply = _clean(LEAD_IN.sub("", found.rest))
     if not reply or expect not in ("landmark", "line1") or found.parts.get(expect):
         return
-    if _is_about_time(reply) or INTENT.search(reply):
+    if _is_about_time(reply) or _is_about_money(reply) or INTENT.search(reply):
         return
     if expect == "line1" and len(reply.split(" ")) == 1:
         return
@@ -207,6 +220,11 @@ def _is_about_time(text: str) -> bool:
     text = regex.sub(r"\d+[/-]\d+", "", text)
     any_day = "2026-01-01"  # We only want to know if there is a date, not which one.
     return any(parse_schedule(text, any_day))
+
+
+def _is_about_money(text: str) -> bool:
+    """ "20% discount", but not "Shop 4, Off Hill Road"."""
+    return bool(MONEY.search(text)) and not MARKER.search(text)
 
 
 def _clean(text: str) -> str:

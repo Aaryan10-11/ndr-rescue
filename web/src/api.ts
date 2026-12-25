@@ -40,3 +40,10 @@ export function useLive<T>(path: string, everyMs: number) {
   }, [reload, everyMs]);
   return { data: state.path === path ? state.data : undefined, error: state.error, reload, set };
 }
+
+/**
+ * Guests get their own id for a chat, and the customer's page hides addresses under it. In a test chat they
+ * made themselves they play the customer, so this browser tab remembers the id that hides nothing.
+ */
+export const rememberCustomerLink = (id: string, customerId: string) => sessionStorage.setItem(`customer ${id}`, customerId);
+export const customerLink = (id: string) => `/chat/${sessionStorage.getItem(`customer ${id}`) ?? id}`;

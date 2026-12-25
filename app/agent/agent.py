@@ -50,6 +50,7 @@ class Conversation:
     handled_by: str  # "agent" or "human"
     outcome: str | None  # "reattempt", "rto" or "opted_out"
     event: dict  # The failed delivery, as the TMS sent it.
+    removed: bool  # The desk deleted it from the queue.
 
 
 class Agent:
@@ -144,6 +145,8 @@ class Agent:
             meaning = await self._understand(c, text)
             if meaning.opt_out:
                 return await self._opt_out(c)
+            if c.removed:  # They still need something, so the desk must see this chat again.
+                await self._set_removed(c, False)
             if c.handled_by == "human":
                 return []
 
@@ -174,7 +177,7 @@ class Agent:
         async with self._in_order(conversation_id):
             claimed = await self._db.query(
                 """UPDATE conversations SET reminded_at = $2 WHERE id = $1 AND reminded_at IS NULL AND outcome IS NULL
-                   AND handled_by = 'agent' AND last_message_by <> 'customer' RETURNING id""",
+                   AND removed_at IS NULL AND handled_by = 'agent' AND last_message_by <> 'customer' RETURNING id""",
                 conversation_id, self._clock.now(),
             )
             if not claimed:
@@ -188,7 +191,7 @@ class Agent:
     async def give_to_desk(self, conversation_id: str, reason: str) -> None:
         async with self._in_order(conversation_id):
             c = await self.load(conversation_id)
-            if c and not c.outcome:
+            if c and not c.outcome and not c.removed:
                 await self._flag(c, reason)
 
     async def take_over(self, conversation_id: str, by: str = "") -> None:
@@ -219,6 +222,26 @@ class Agent:
                 )
                 kind = "ESCALATED" if reason else "ESCALATION_ENDED"
                 await self._add_event(c.tenant_id, c.ndr_id, kind, reason or "", by=by)
+
+    async def remove(self, conversation_id: str, by: str = "") -> bool:
+        """
+        Deletes a chat from the queue. The agent stops writing, unless the customer writes again: then it comes back.
+        Returns False while an answer is being saved, because the desk must see it if the TMS says no.
+        """
+        async with self._in_order(conversation_id):
+            c = await self.load(conversation_id)
+            if c.state["status"] == "saving":
+                return False
+            if not c.removed:
+                await self._set_removed(c, True, by)
+            return True
+
+    async def restore(self, conversation_id: str, by: str = "") -> None:
+        """Puts a deleted chat back in the queue."""
+        async with self._in_order(conversation_id):
+            c = await self.load(conversation_id)
+            if c.removed:
+                await self._set_removed(c, False, by)
 
     async def set_language(self, conversation_id: str, language: str, by: str = "") -> None:
         """The agent answers in this language until the customer clearly writes in another one."""
@@ -284,7 +307,7 @@ class Agent:
     async def load(self, conversation_id: str) -> Conversation | None:
         rows = await self._db.query(
             """SELECT c.id, c.tenant_id, c.ndr_id, c.awb, c.opt_out_scope, c.language, c.state,
-                      c.handled_by, c.outcome, n.event
+                      c.handled_by, c.outcome, n.event, c.removed_at IS NOT NULL AS removed
                FROM conversations c JOIN ndrs n USING (tenant_id, ndr_id) WHERE c.id = $1""",
             conversation_id,
         )
@@ -476,6 +499,12 @@ class Agent:
         await self._db.query(
             "UPDATE conversations SET state = $2, language = $3 WHERE id = $1", c.id, c.state, c.language
         )
+
+    async def _set_removed(self, c: Conversation, removed: bool, by: str = "") -> None:
+        at = self._clock.now() if removed else None
+        await self._db.query("UPDATE conversations SET removed_at = $2 WHERE id = $1", c.id, at)
+        kind = "REMOVED_FROM_QUEUE" if removed else "BACK_IN_QUEUE"
+        await self._add_event(c.tenant_id, c.ndr_id, kind, by=by)
 
     async def _flag(self, c: Conversation, reason: str) -> None:
         await self._db.query("UPDATE conversations SET needs_human = $2 WHERE id = $1", c.id, reason)

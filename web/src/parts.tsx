@@ -1,6 +1,6 @@
 /** Small building blocks that several screens use. */
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { api } from './api.ts';
+import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { api, type ApiError } from './api.ts';
 import { Icon, type IconName } from './icons.tsx';
 import { STATUS } from './labels.ts';
 
@@ -51,6 +51,24 @@ export function FormDialog({ title, save, saveClass = 'primary', disabled, onSav
         </div>
       </form>
     </dialog>
+  );
+}
+
+/** Asks before a chat leaves the queue. The server keeps the record, so it can be restored. */
+/** True when the visitor came in without a password. The server leaves out phone numbers, addresses and deleted chats. */
+export const GuestContext = createContext(false);
+
+export function DeleteChat({ id, awb, name, onDone, onClose }: { id: string; awb: string; name: string; onDone: () => void; onClose: () => void }) {
+  const guest = useContext(GuestContext);
+  const remove = async () => {
+    try { await api(`/api/console/conversations/${id}/remove`, {}); onDone(); return ''; }
+    catch (e) { return (e as ApiError).message; }
+  };
+  return (
+    <FormDialog title="Delete from the queue?" save="Delete" saveClass="danger" onSave={remove} onClose={onClose}>
+      <p><b>{name}</b>, {awb}</p>
+      <p className="soft">The agent stops writing to this customer. The chat comes back if they write again{guest ? '. Guests cannot restore it' : ', and you can restore it from the Deleted tab'}. Nothing changes in the TMS.</p>
+    </FormDialog>
   );
 }
 

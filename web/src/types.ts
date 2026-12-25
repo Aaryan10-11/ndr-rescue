@@ -20,7 +20,8 @@ export interface Row {
 }
 export interface List { rows: Row[]; total: number; page_size: number; brands: string[]; counts: Record<string, number> }
 
-export interface Alerts { person: string; urgent: number; queue: number; rows: { id: string; awb: string; name: string; reason: string; last_at: string }[] }
+export interface Waiting { id: string; awb: string; name: string; reason: string; since: string }
+export interface Alerts { person: string; guest: boolean; urgent: number; queue: number; waiting: Waiting[]; rows: { id: string; awb: string; name: string; reason: string; last_at: string }[] }
 
 /** Sends a change to the server. Returns the problem as text, or an empty string when it worked. */
 export type Act = (action: string, body?: object) => Promise<string>;

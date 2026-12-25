@@ -14,6 +14,8 @@ class Config:
     # Encrypts the TMS keys testers send, so they survive a restart.
     app_secret: str
     console_password: str
+    # Lets anyone open the console with one click. Phone numbers and addresses stay hidden for them.
+    guest_access: bool
     webhook_token: str | None
     # Vercel stops the app between requests, so timers do not work there.
     on_vercel: bool
@@ -66,6 +68,7 @@ def read_config(env: Mapping[str, str]) -> Config:
         anthropic_api_key=env.get("ANTHROPIC_API_KEY") or None,
         app_secret=required("APP_SECRET"),
         console_password=required("CONSOLE_PASSWORD"),
+        guest_access=env.get("GUEST_ACCESS") != "false",
         webhook_token=env.get("WEBHOOK_TOKEN") or None,
         on_vercel=on_vercel,
         jobs_token=env.get("JOBS_TOKEN") or None,

@@ -3,10 +3,15 @@ import { useLive } from './api.ts';
 import { duration, percent, REASON, rupees } from './labels.ts';
 
 interface Counts { contacted: number; resolved: number; rescued: number; returned: number }
-interface Metrics extends Counts {
+export interface Metrics extends Counts {
   failures: number; opted_out: number; desk: number; resolve_seconds: number | null; chat_seconds: number | null;
   ai_inr: number; whatsapp_inr: number; whatsapp_rate: number; cost_per_rescue: number | null; by_reason: (Counts & { reason: string })[];
 }
+
+/** A strip of numbers: label, value, and one line that explains it. */
+export const Figures = ({ items }: { items: [string, string, string][] }) => (
+  <dl className="card figures">{items.map(([label, value, note]) => <div key={label}><dt>{label}</dt><dd><b>{value}</b><span className="soft">{note}</span></dd></div>)}</dl>
+);
 
 export function Reports() {
   const { data: m, error } = useLive<Metrics>('/api/console/metrics', 15_000);
@@ -25,7 +30,7 @@ export function Reports() {
     <main className="page">
       <h1>Reports</h1>
       {error && <p className="notice" role="alert">{error.message} You see the last known numbers.</p>}
-      <dl className="card figures">{figures.map(([label, value, note]) => <div key={label}><dt>{label}</dt><dd><b>{value}</b><span className="soft">{note}</span></dd></div>)}</dl>
+      <Figures items={figures} />
       <h2>By failure reason</h2>
       <div className="card table">
         <table>
