@@ -20,7 +20,7 @@ Needs Python 3.14 and Node 22+ (Node only builds the web pages). Copy `.env.exam
     npm run build
     python run_local.py
 
-Open http://localhost:3000 and log in. "New test failure" creates a failed delivery in the sandbox. "Open the customer's
+Open http://localhost:3000 and press "Open demo console", or log in with the password. "New test failure" creates a failed delivery in the sandbox. "Open the customer's
 chat" lets you answer as the customer. No real WhatsApp message is ever sent.
 
 Without `DATABASE_URL`, `run_local.py` starts its own Postgres in `.postgres`. This needs Postgres installed. Without
@@ -46,6 +46,11 @@ The server is Python (FastAPI, asyncpg, httpx). The web pages are a small React 
 | `app/database.py`, `app/schema.sql` | Postgres connection, tables and the lock for each chat |
 | `web/` | Ops console and customer chat |
 
+The console opens on the **dashboard**: four key numbers and the queue with its filters below them. A row opens the **shipment**
+(parcel, chat, actions, notes, audit trail). **Reports** has all the numbers. A banner shows when a customer asks for a person.
+Files in `web/src`: `Console.tsx` is the frame, login and banner, `Dashboard.tsx` puts `Queue.tsx` below the numbers, `Workspace.tsx`
+puts `ShipmentPanel.tsx`, `ChatPanel.tsx` and `ActionsPanel.tsx` next to each other, `Reports.tsx` is the last screen.
+
 The first version of the server was in TypeScript. We rewrote it in Python and compared both on 1,000 chats: 999 were
 identical. In the last one the old version asked a customer to confirm twice, and the new one books at once.
 
@@ -54,6 +59,14 @@ identical. In the last one the old version asked a customer to confirm twice, an
 - Messages in one chat are handled one at a time, also when several copies of the app run. A lock row in Postgres guards it.
 - One final outcome per failure, for the agent and the desk together. A unique index in Postgres guards it.
 - After STOP nobody can message the customer, not even the desk.
+- Deleting a chat only takes it off the queue. The record stays, because the feed still has the failure and the agent would
+  otherwise write to that customer again. If the customer writes, the chat comes back.
+- Desk staff and the agent use the same path to the TMS. After a booking only the address and the payment can still change, after a return nothing.
+- The audit trail keeps the name typed at login. The desk shares one password, so the name is not proof of identity.
+- Guests ("Open demo console") need no password. They see the shared queue and can work in it, but the server takes phone
+  numbers, addresses and deleted chats out of every answer (`app/server/guest.py`). They get encrypted chat ids, because a
+  real id opens the customer's page. `GUEST_ACCESS=false` turns this off.
+- Internal notes and staff names never reach the customer or the AI.
 - The agent cannot promise refunds, discounts or free delivery, because the AI never writes replies.
 - First messages and reminders go out from 9:00 to 21:00 in India.
 - Logs hold routes and status codes, never messages, phone numbers, addresses or keys.

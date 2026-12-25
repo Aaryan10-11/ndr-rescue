@@ -1,5 +1,8 @@
 import pytest
 
+from app.agent.replies import format_when, render
+from app.agent.texts import TEXTS
+from app.server.guest import _pieces, hide_private
 from tests.helpers import TestApp, make_ndr
 
 
@@ -152,3 +155,266 @@ async def test_the_customer_chat_shows_no_internal_data_and_ignores_a_resent_mes
     assert desk.ndr["customer"]["phone"] not in first.text
     assert first.headers["referrer-policy"] == "no-referrer"
     assert (await desk.t.web.get("/api/chat/nope")).status_code == 404
+
+
+async def test_the_desk_changes_the_address_and_the_payment_before_and_after_booking(open_desk):
+    desk = await open_desk("ADDRESS_ISSUE")
+    address = {"line1": "9, New Road", "city": "Mumbai", "pincode": "400021"}
+    assert (await desk.post(f"{desk.path}/address", address)).status_code == 409
+    await desk.post(f"{desk.path}/takeover")
+    assert (await desk.post(f"{desk.path}/address", {**address, "pincode": "4000"})).status_code == 400
+    assert (await desk.post(f"{desk.path}/address", {**address, "pincode": "999999"})).status_code == 422
+
+    changed = (await desk.post(f"{desk.path}/address", address)).json()
+    assert (changed["address"]["line1"], changed["address_changed"], changed["status"]) == ("9, New Road", True, "with_desk")
+    await desk.post(f"{desk.path}/outcome", {"action": "reattempt", "date": "2026-12-24", "slot": "evening"})
+    paid = (await desk.post(f"{desk.path}/prepaid")).json()
+    assert (paid["prepaid"], paid["status"], paid["booked"]["slot"]) == (True, "rescued", "evening")
+    assert (await desk.post(f"{desk.path}/prepaid")).status_code == 409
+    assert desk.t.tms.writes(desk.ndr["awb"]) == ["address", "reattempt", "payment-mode"]
+    # The agent still knows that this delivery is booked.
+    await desk.post(f"{desk.path}/handback")
+    assert "evening" in (await desk.t.agent.receive(desk.id, "ok"))[0]
+
+
+async def test_nothing_can_change_after_a_return(open_desk):
+    desk = await open_desk()
+    await desk.post(f"{desk.path}/takeover")
+    await desk.post(f"{desk.path}/outcome", {"action": "rto"})
+    assert (await desk.post(f"{desk.path}/prepaid")).status_code == 409
+    assert desk.t.tms.writes(desk.ndr["awb"]) == ["rto"]
+
+
+async def test_a_change_after_booking_survives_an_outage_and_a_refusal_goes_to_the_desk(open_desk):
+    desk = await open_desk()
+    await desk.post(f"{desk.path}/takeover")
+    await desk.post(f"{desk.path}/outcome", {"action": "reattempt", "date": "2026-12-24", "slot": "evening"})
+    for pincode, status, reason in (("400021", "rescued", None), ("999999", "with_desk", "NOT_SERVICEABLE")):
+        desk.t.tms.faults = ["http500"] * 6
+        await desk.post(f"{desk.path}/address", {"line1": "9, New Road", "city": "Mumbai", "pincode": pincode})
+        desk.t.tms.faults = []
+        await desk.t.jobs.finish_writes()
+        after = (await desk.get(desk.path)).json()
+        assert (after["status"], after["outcome"]) == (status, "reattempt")
+        assert (reason or "") in (after["needs_human"] or "")
+        assert (await desk.t.conversation(desk.id))["state"]["status"] == "done"
+    assert after["address"]["pincode"] == "400021"
+
+
+async def test_the_audit_trail_says_who_did_what_and_notes_stay_internal(open_desk):
+    desk = await open_desk()
+    await desk.t.web.post("/api/login", json={"password": "desk-password", "name": "Fatima शेख"})
+    await desk.post(f"{desk.path}/takeover")
+    assert (await desk.post(f"{desk.path}/notes", {"text": "  "})).status_code == 400
+    assert (await desk.post(f"{desk.path}/notes", {"text": "x" * 501})).status_code == 400
+    await desk.post(f"{desk.path}/notes", {"text": "Called, will be home"})
+    await desk.post(f"{desk.path}/messages", {"text": "Hello"})
+    detail = (await desk.post(f"{desk.path}/outcome", {"action": "rto"})).json()
+    assert detail["notes"][0]["text"] == "Called, will be home"
+    who = {line["type"]: line["by_name"] for line in detail["timeline"]}
+    for kind in ("HUMAN_TOOK_OVER", "NOTE_ADDED", "HUMAN_MESSAGE", "RTO_CONFIRMED"):
+        assert who[kind] == "Fatima शेख", kind
+    assert who["DELIVERY_FAILED"] == who["AGENT_MESSAGE"] == ""
+    public = (await desk.t.web.get(f"/api/chat/{desk.id}")).text
+    assert "Fatima" not in public and "Called" not in public
+
+
+async def test_an_escalation_stops_the_agent_and_comes_first_until_it_ends(open_desk):
+    desk = await open_desk()
+    newer = make_ndr(name="Kavin Raj")
+    desk.t.tms.add(newer)
+    desk.t.later(minutes=5)
+    await desk.t.jobs.contact(newer)
+    assert (await desk.get("/conversations")).json()["rows"][0]["awb"] == newer["awb"]
+    assert (await desk.get("/alerts")).json()["queue"] == 0
+
+    assert (await desk.post(f"{desk.path}/escalate", {"reason": "my own words"})).status_code == 400
+    assert (await desk.post(f"{desk.path}/escalate", {"reason": "Courier complaint"})).json()["status"] == "escalated"
+    assert await desk.t.agent.receive(desk.id, "hello") == []
+    assert (await desk.get("/conversations")).json()["rows"][0]["awb"] == desk.ndr["awb"]
+    alerts = (await desk.get("/alerts")).json()
+    assert (alerts["urgent"], alerts["queue"], alerts["rows"][0]["reason"]) == (1, 1, "Courier complaint")
+    assert (await desk.get("/metrics")).json()["desk"] == 1
+    assert (await desk.post(f"{desk.path}/escalate", {"reason": None})).json()["status"] == "with_desk"
+
+
+async def test_the_desk_sets_the_language_the_agent_answers_in(open_desk):
+    desk = await open_desk()
+    changed = (await desk.post(f"{desk.path}/language", {"language": "hi"})).json()
+    assert changed["language"] == "hi"
+    assert all(any("ऀ" <= letter <= "ॿ" for letter in reply) for reply in changed["ready_replies"])
+    assert (await desk.post(f"{desk.path}/language", {"language": "fr"})).status_code == 400
+
+
+async def test_a_pincode_is_looked_up_once_and_an_outage_is_not_remembered(open_desk):
+    desk = await open_desk()
+    desk.t.tms.faults = ["http500"] * 6
+    assert (await desk.get("/pincodes/400013")).json() == {"serviceable": "unknown"}
+    desk.t.tms.faults = []
+    for pincode, answer in (("400013", "yes"), ("400013", "yes"), ("999999", "no")):
+        assert (await desk.get(f"/pincodes/{pincode}")).json() == {"serviceable": answer}
+    looked_up = [request["path"] for request in desk.t.tms.requests if "pincodes/400013" in request["path"]]
+    assert len(looked_up) == 7
+    assert (await desk.get("/pincodes/12")).status_code == 400
+
+
+async def test_a_deleted_chat_leaves_the_queue_and_the_agent_never_writes_first(open_desk):
+    desk = await open_desk()
+    await desk.t.web.post("/api/login", json={"password": "desk-password", "name": "Fatima"})
+    await desk.t.agent.receive(desk.id, "I want to talk to a human")
+    assert (await desk.post("/conversations/nope/remove")).status_code == 404
+    removed = (await desk.post(f"{desk.path}/remove")).json()
+    assert removed["status"] == "removed"
+    assert {line["type"]: line["by_name"] for line in removed["timeline"]}["REMOVED_FROM_QUEUE"] == "Fatima"
+    assert (await desk.get("/conversations")).json()["rows"] == []
+    assert (await desk.get(f"/conversations?search={desk.ndr['awb']}")).json()["rows"] == []
+    assert len((await desk.get("/conversations?status=removed")).json()["rows"]) == 1
+    alerts = (await desk.get("/alerts")).json()
+    assert (alerts["urgent"], alerts["queue"], alerts["rows"], alerts["waiting"]) == (0, 0, [], [])
+    metrics = (await desk.get("/metrics")).json()
+    assert (metrics["contacted"], metrics["desk"]) == (1, 0)
+
+    # The feed still has this failure, and the reminder is due. Neither may reach the customer.
+    assert await desk.t.jobs.contact(desk.ndr) == desk.id
+    desk.t.later(minutes=60 * 8)
+    await desk.t.jobs.follow_up()
+    assert await desk.t.agent.remind(desk.id) == []
+    assert len((await desk.get(desk.path)).json()["messages"]) == len(removed["messages"])
+
+    assert (await desk.post(f"{desk.path}/restore")).json()["status"] == "needs_desk"
+    assert len((await desk.get("/conversations")).json()["rows"]) == 1
+
+
+async def test_a_quiet_deleted_chat_gets_no_reminder(open_desk):
+    desk = await open_desk()
+    await desk.post(f"{desk.path}/remove")
+    desk.t.later(minutes=60 * 3)
+    await desk.t.jobs.follow_up()
+    assert await desk.t.agent.remind(desk.id) == []
+    assert (await desk.t.conversation(desk.id))["reminded_at"] is None
+
+
+async def test_a_deleted_chat_comes_back_when_the_customer_writes_but_not_for_stop(open_desk):
+    desk = await open_desk()
+    await desk.post(f"{desk.path}/remove")
+    assert await desk.t.agent.receive(desk.id, "hello") != []
+    assert (await desk.get(desk.path)).json()["status"] == "waiting"
+    await desk.post(f"{desk.path}/remove")
+    await desk.t.agent.receive(desk.id, "STOP")
+    detail = (await desk.get(desk.path)).json()
+    assert (detail["status"], detail["opted_out"]) == ("removed", True)
+
+
+async def test_a_chat_is_not_deleted_while_an_answer_is_being_saved(open_desk):
+    desk = await open_desk()
+    await desk.post(f"{desk.path}/takeover")
+    desk.t.tms.faults = ["http500"] * 20
+    await desk.post(f"{desk.path}/outcome", {"action": "rto"})
+    assert (await desk.post(f"{desk.path}/remove")).status_code == 409
+
+
+async def test_a_customer_who_asks_for_a_person_is_announced_until_someone_takes_over(open_desk):
+    desk = await open_desk()
+    assert (await desk.get("/alerts")).json()["waiting"] == []
+    await desk.t.agent.receive(desk.id, "I want to talk to a human")
+    asked_at = desk.t.clock.now()
+    desk.t.later(minutes=5)
+    await desk.t.agent.receive(desk.id, "ok")
+    waiting = (await desk.get("/alerts")).json()["waiting"]
+    assert [(row["awb"], row["reason"]) for row in waiting] == [(desk.ndr["awb"], "Customer asked for a person")]
+    assert waiting[0]["since"][:16] == asked_at.isoformat()[:16]
+    await desk.post(f"{desk.path}/takeover")
+    assert (await desk.get("/alerts")).json()["waiting"] == []
+
+
+async def as_guest(desk: Desk) -> str:
+    """Enters the console with one click. Returns the path of the chat as the guest gets it."""
+    assert (await desk.t.web.post("/api/login/guest")).status_code == 200
+    rows = (await desk.get("/conversations")).json()["rows"]
+    return f"/conversations/{rows[0]['id']}"
+
+
+async def test_a_guest_never_receives_a_phone_number_an_address_or_a_real_id(open_desk):
+    desk = await open_desk("ADDRESS_ISSUE")
+    for text in ("Flat 7B, Sunrise Apts, MG Road, Mumbai 400050", "Rose Garden gate", "call me on 98765 43210"):
+        await desk.t.agent.receive(desk.id, text)
+    await desk.post(f"{desk.path}/notes", {"text": "Lives at 44 Lake View Road, phone 9876543210"})
+    await desk.post(f"{desk.path}/takeover")
+    assert "7B" in str((await desk.get(desk.path)).json()["messages"])
+    saved = {"line1": "9 Hill Cottage", "city": "Mumbai", "pincode": "400051"}
+    assert (await desk.post(f"{desk.path}/address", saved)).status_code == 200
+    await desk.post(f"{desk.path}/messages", {"text": "We come to hill cottage, 9 Hill Cottage, 400051 tomorrow"})
+
+    path = await as_guest(desk)
+    guest_id = path.split("/")[-1]
+    answers = [await desk.get(url) for url in ("/conversations", "/alerts", "/metrics", path)]
+    answers.append(await desk.t.web.get(f"/api/chat/{guest_id}"))
+    answers.append(await desk.t.web.post(f"/api/chat/{guest_id}/messages", json={"text": "12 Palm Street", "client_id": "1"}))
+    for answer in answers:
+        assert answer.status_code == 200
+        for secret in (
+            "Flat 7B", "Sunrise", "MG Road", "400050", "Rose Garden", "98765", "43210", "Lake View", "Hill Cottage", "400051",
+            "Old Lane", "400013", "Palm Street", desk.ndr["customer"]["phone"][-4:] + '"', "Verma", desk.id,
+        ):  # fmt: skip
+            assert secret.lower() not in answer.text.lower(), (secret, str(answer.url))
+    detail = answers[3].json()
+    assert "tomorrow" in detail["messages"][-1]["text"]
+    assert (detail["address"]["city"], detail["customer"]["name"]) == ("Mumbai", "Asha V.")
+    # The real id opens the customer's page, so it must not open anything here either.
+    assert (await desk.get(desk.path)).status_code == 404
+
+
+async def test_a_guest_can_work_in_a_chat_but_not_see_or_restore_deleted_ones(open_desk):
+    desk = await open_desk()
+    path = await as_guest(desk)
+    assert (await desk.get("/alerts")).json()["guest"] is True
+    taken = (await desk.post(f"{path}/takeover")).json()
+    assert taken["handled_by"] == "human"
+    assert ("HUMAN_TOOK_OVER", "Guest") in [(line["type"], line["by_name"]) for line in taken["timeline"]]
+    assert (await desk.post(f"{path}/messages", {"text": "Hello"})).json()["messages"][-1]["by_name"] == "Guest"
+
+    assert (await desk.post(f"{path}/remove")).status_code == 200
+    listed = (await desk.get("/conversations")).json()
+    assert (listed["rows"], listed["counts"]) == ([], {})
+    assert (await desk.get("/conversations?status=removed")).status_code == 403
+    assert (await desk.get(path)).status_code == 404
+    assert (await desk.post(f"{path}/restore")).status_code == 404
+    await desk.t.web.post("/api/login", json={"password": "desk-password"})
+    assert (await desk.post(f"{desk.path}/restore")).status_code == 200
+
+
+async def test_guest_access_can_be_turned_off_and_a_typed_name_never_makes_a_guest(make_app):
+    t = await make_app(config={"GUEST_ACCESS": "false"})
+    assert (await t.web.get("/api/login")).json() == {"guest": False}
+    assert (await t.web.post("/api/login/guest")).status_code == 404
+    assert (await t.web.get("/api/console/alerts")).status_code == 401
+    await t.web.post("/api/login", json={"password": "desk-password", "name": "*"})
+    alerts = (await t.web.get("/api/console/alerts")).json()
+    assert (alerts["person"], alerts["guest"]) == ("*", False)
+
+
+async def test_guests_can_create_only_30_test_failures_an_hour(open_desk):
+    desk = await open_desk()
+    await as_guest(desk)
+    add = """INSERT INTO events (tenant_id, ndr_id, type, detail, at, by_name)
+             SELECT tenant_id, ndr_id, 'TEST_FAILURE_CREATED', '', $1, 'Guest' FROM conversations"""
+    for _ in range(30):
+        await desk.t.db.query(add, desk.t.clock.now())
+    body = {"reason_code": "COD_NOT_READY", "language": "en", "customer_name": "Asha"}
+    assert (await desk.post("/test-failures", body)).status_code == 429
+
+
+def test_only_private_details_are_hidden_from_a_guest():
+    for text in (
+        "Give me 20% discount and I will accept it", "Knock off 200 rupees and I'll take it", "Come on 27 Dec at 5 pm",
+        "Not at home, please come tomorrow evening", "क्या मुझे 100 रुपये की छूट मिलेगी?", "STOP", "Where is my parcel?",
+    ):  # fmt: skip
+        assert hide_private(text, []) == text
+    assert hide_private("Leave it at rose villa", _pieces("12 Rose Villa, MG Road")) == "Leave it at [hidden]"
+    assert hide_private("House 14, Hill Road, pin 400050", []) == "[hidden], pin [hidden]"
+    for language in TEXTS:
+        say = {"say": "confirm", "address": "9 Oak Street, Gate, Pune 411001", "date": "2026-12-26", "slot": "evening"}
+        summary = render(language, say)
+        hidden = hide_private(summary, [], "agent")
+        assert "Oak" not in hidden and "411001" not in hidden
+        assert summary.count("\n") == hidden.count("\n") and format_when(language, "2026-12-26", "evening") in hidden

@@ -245,3 +245,22 @@ async def test_the_ai_is_not_asked_when_the_rules_are_sure(make_app, text):
     t = await make_app(ai=ai)
     await (await t.chat(make_ndr(NO_REPLY))).say(text)
     assert ai.asked == []
+
+
+async def test_a_discount_question_while_confirming_an_address_keeps_the_address(t):
+    c = await t.chat(make_ndr("ADDRESS_ISSUE"))
+    await c.say("Flat 7B, Sunrise Apts, MG Road, near Rose Garden, Mumbai 400050")
+    reply = await c.say("can I get 20% discount?")
+    assert "cannot offer or promise any discount" in reply
+    assert "Address: Flat 7B, Sunrise Apts, MG Road, Rose Garden, Mumbai 400050" in reply
+    assert c.writes() == []
+    await c.say("yes")
+    assert c.writes() == ["address"]
+
+
+async def test_a_refund_question_is_not_saved_as_the_landmark(t):
+    c = await t.chat(make_ndr("ADDRESS_ISSUE"))
+    assert "landmark" in await c.say("Flat 7B, MG Road, Mumbai 400050")
+    reply = await c.say("will I get a refund")
+    assert "cannot offer or promise any discount" in reply and "landmark" in reply
+    assert "Rose Garden, Mumbai 400050" in await c.say("Rose Garden")

@@ -5,13 +5,16 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.agent.replies import render
 from app.database import Database
 
 Reason = Literal[
     "CUSTOMER_NOT_REACHABLE", "ADDRESS_ISSUE", "FUTURE_DELIVERY_REQUESTED", "CUSTOMER_REFUSED", "COD_NOT_READY"
 ]
-Status = Literal["needs_desk", "with_desk", "waiting", "saving", "rescued", "returned", "opted_out", "closed"]
+Status = Literal["escalated", "needs_desk", "with_desk", "waiting", "saving", "rescued", "returned", "opted_out", "closed", "removed"]  # fmt: skip
 STATUS_SQL = """CASE
+  WHEN c.removed_at IS NOT NULL THEN 'removed'
+  WHEN c.escalated IS NOT NULL THEN 'escalated'
   WHEN c.handled_by = 'human' AND (c.outcome IS NULL OR c.needs_human IS NOT NULL) THEN 'with_desk'
   WHEN c.needs_human IS NOT NULL THEN 'needs_desk'
   WHEN c.outcome = 'reattempt' THEN 'rescued'
@@ -19,7 +22,13 @@ STATUS_SQL = """CASE
   WHEN c.outcome = 'opted_out' THEN 'opted_out'
   WHEN c.state->>'status' IN ('closed', 'saving') THEN c.state->>'status'
   ELSE 'waiting' END"""
+# Someone must act on these, so they come first in the queue.
+URGENT_SQL = f"{STATUS_SQL} IN ('escalated', 'needs_desk')"
 PAGE_SIZE = 50
+# Why a chat went to the desk (see decide.py) when the customer is the one waiting for a person.
+ASKED_FOR_PERSON = ["Customer asked for a person", "Customer wants a change after the outcome was saved"]
+# Sentences the desk can put in the message box. They come from the agent's own texts, in the chat's language.
+READY_REPLIES = ("askWhen", "askAddress", "askPincode", "askKeepOrReturn")
 
 
 class Filters(BaseModel):
@@ -40,7 +49,9 @@ async def list_conversations(db: Database, filters: Filters) -> dict:
         "language": "c.language = ?",
         "search": "(strpos(lower(c.awb), lower(?)) > 0 OR strpos(lower(n.event->'customer'->>'name'), lower(?)) > 0)",
     }
-    where, params = [], []
+    params: list = []
+    # Deleted chats only show up when someone asks for them.
+    where = [] if filters.status == "removed" else ["c.removed_at IS NULL"]
     for name, condition in conditions.items():
         value = getattr(filters, name)
         if value:
@@ -53,11 +64,12 @@ async def list_conversations(db: Database, filters: Filters) -> dict:
     total = await db.query(f"SELECT count(*) AS n {tables}", *params)
     rows = await db.query(
         f"""SELECT c.id, c.awb, n.brand, n.reason_code AS reason, n.city, n.event->'customer'->>'name' AS name,
-              c.language, c.needs_human, {STATUS_SQL} AS status, c.last_message_at AS last_at,
+              c.language, COALESCE(c.escalated, c.needs_human) AS needs_human, {STATUS_SQL} AS status, c.last_message_at AS last_at,
               c.last_message_by AS last_by,
-              (SELECT left(m.text, 120) FROM messages m WHERE m.conversation_id = c.id ORDER BY m.id DESC LIMIT 1)
+              (SELECT m.text FROM messages m WHERE m.conversation_id = c.id ORDER BY m.id DESC LIMIT 1)
                 AS last_text
-            {tables} ORDER BY c.last_message_at DESC, c.id LIMIT {PAGE_SIZE} OFFSET {(filters.page - 1) * PAGE_SIZE}""",
+            {tables} ORDER BY {URGENT_SQL} DESC, c.last_message_at DESC, c.id
+            LIMIT {PAGE_SIZE} OFFSET {(filters.page - 1) * PAGE_SIZE}""",
         *params,
     )
     return {"rows": [dict(row) for row in rows], "total": total[0]["n"], "page_size": PAGE_SIZE}
@@ -70,8 +82,37 @@ async def list_options(db: Database) -> dict:
     return {"brands": [row["brand"] for row in brands], "counts": {row["status"]: row["n"] for row in statuses}}
 
 
+async def get_alerts(db: Database) -> dict:
+    """What waits for a person: for the number in the menu and the list under the bell."""
+    counts = await db.query(
+        f"""SELECT count(*) FILTER (WHERE {URGENT_SQL}) AS urgent,
+              count(*) FILTER (WHERE {STATUS_SQL} = 'with_desk') AS with_desk FROM conversations c"""
+    )
+    rows = await db.query(
+        f"""SELECT c.id, c.awb, n.event->'customer'->>'name' AS name, c.last_message_at AS last_at,
+              COALESCE(c.escalated, c.needs_human) AS reason
+            FROM conversations c JOIN ndrs n USING (tenant_id, ndr_id)
+            WHERE {URGENT_SQL} ORDER BY c.last_message_at DESC, c.id LIMIT 6"""
+    )
+    # For the banner: customers who wait for a person and whom nobody has taken over. Longest wait first.
+    waiting = await db.query(
+        f"""SELECT c.id, c.awb, n.event->'customer'->>'name' AS name, c.needs_human AS reason,
+              COALESCE((SELECT max(e.at) FROM events e WHERE e.tenant_id = c.tenant_id AND e.ndr_id = c.ndr_id
+                        AND e.type = 'SENT_TO_DESK'), c.last_message_at) AS since
+            FROM conversations c JOIN ndrs n USING (tenant_id, ndr_id)
+            WHERE {STATUS_SQL} = 'needs_desk' AND c.needs_human = ANY($1::text[]) ORDER BY since, c.id LIMIT 20""",
+        ASKED_FOR_PERSON,
+    )
+    return {
+        "waiting": [dict(row) for row in waiting],
+        "urgent": counts[0]["urgent"],
+        "queue": counts[0]["urgent"] + counts[0]["with_desk"],
+        "rows": [dict(row) for row in rows],
+    }
+
+
 async def get_messages(db: Database, conversation_id: str) -> list[dict]:
-    sql = "SELECT id::text, author, text, at FROM messages WHERE conversation_id = $1 ORDER BY messages.id"
+    sql = "SELECT id::text, author, by_name, text, at FROM messages WHERE conversation_id = $1 ORDER BY messages.id"
     return [dict(row) for row in await db.query(sql, conversation_id)]
 
 
@@ -88,34 +129,50 @@ async def get_conversation(db: Database, conversation_id: str) -> dict | None:
     c, event = rows[0], rows[0]["event"]
     messages = await get_messages(db, conversation_id)
     events = await db.query(
-        "SELECT type, detail, at FROM events WHERE tenant_id = $1 AND ndr_id = $2 ORDER BY id",
+        "SELECT type, detail, at, by_name FROM events WHERE tenant_id = $1 AND ndr_id = $2 ORDER BY id",
         c["tenant_id"], c["ndr_id"],
     )  # fmt: skip
 
-    # One line per thing that happened. Message text stays in the chat.
+    notes = await db.query(
+        "SELECT id::text, by_name, text, at FROM notes WHERE conversation_id = $1 ORDER BY notes.id DESC", conversation_id
+    )
+    # The feed keeps the first address and payment mode, so our own changes in the TMS are put on top.
+    changes = await db.query(
+        """SELECT action, payload FROM tms_writes WHERE tenant_id = $1 AND ndr_id = $2 AND status = 'succeeded'
+           AND action IN ('address', 'payment-mode') ORDER BY id""",
+        c["tenant_id"], c["ndr_id"],
+    )  # fmt: skip
+    new_addresses = [change["payload"] for change in changes if change["action"] == "address"]
+    paid_online = any(change["action"] == "payment-mode" for change in changes)
+
+    # One line per thing that happened. The text of messages and notes stays out of it.
     timeline = [dict(row) for row in events]
-    timeline += [{"type": f"{m['author'].upper()}_MESSAGE", "detail": "", "at": m["at"]} for m in messages]
+    timeline += [{"type": f"{m['author'].upper()}_MESSAGE", "detail": "", "at": m["at"], "by_name": m["by_name"]} for m in messages]
+    timeline += [{"type": "NOTE_ADDED", "detail": "", "at": n["at"], "by_name": n["by_name"]} for n in notes]
     timeline.sort(key=lambda line: line["at"])
 
-    copied = ("id", "awb", "ndr_id", "status", "language", "needs_human", "handled_by", "outcome", "opted_out")
-    address = event["address"]
+    copied = ("id", "awb", "ndr_id", "status", "language", "needs_human", "escalated", "handled_by", "outcome",
+              "opted_out", "created_at")  # fmt: skip
+    address = new_addresses[-1] if new_addresses else event["address"]
     return {
         **{name: c[name] for name in copied},
         "ai_cost_inr": c["ai_cost_inr"],
         "booked": c["state"].get("booked"),
         "brand": event["brand"],
         "customer": {"name": event["customer"]["name"], "phone": "••••••" + event["customer"]["phone"][-4:]},
-        "address": ", ".join(
-            address[part] for part in ("line1", "landmark", "city", "pincode") if address.get(part)
-        ),
-        "item": event["items"][0]["name"] if event["items"] else "",
+        "address": {part: address.get(part) or "" for part in ("line1", "landmark", "city", "pincode")},
+        "address_changed": bool(new_addresses),
+        "items": event["items"],
         "amount": event["cod_amount"],
+        "prepaid": paid_online or event["payment_mode"] != "COD",
         "reason": event["reason_code"],
         "remark": event["courier_remark"],
         "attempted_at": event["attempted_at"],
         "attempt_no": event["attempt_no"],
         "messages": messages,
         "timeline": timeline,
+        "notes": [dict(row) for row in notes],
+        "ready_replies": [render(c["language"], {"say": name}) for name in READY_REPLIES],
     }
 
 
@@ -134,8 +191,8 @@ async def get_metrics(db: Database, whatsapp_inr_per_message: float) -> dict:
         db.query("SELECT count(*) AS n FROM ndrs"),
         db.query(
             f"""SELECT {counts}, count(*) FILTER (WHERE c.outcome = 'opted_out') AS opted_out,
-                  count(*) FILTER (WHERE c.needs_human IS NOT NULL
-                                   OR (c.handled_by = 'human' AND c.outcome IS NULL)) AS desk,
+                  count(*) FILTER (WHERE c.removed_at IS NULL AND (c.needs_human IS NOT NULL
+                                   OR c.escalated IS NOT NULL OR (c.handled_by = 'human' AND c.outcome IS NULL))) AS desk,
                   percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM c.resolved_at - n.attempted_at))
                     AS resolve_seconds,
                   percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM c.resolved_at - c.created_at))

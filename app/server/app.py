@@ -20,6 +20,7 @@ from app.log import Log, print_log
 from app.server.auth import Auth
 from app.server.console_routes import TestFailure, console_routes
 from app.server.eval_routes import eval_routes
+from app.server.guest import GuestIds
 from app.server.public_routes import Background, chat_routes, jobs_route, webhook_route
 from app.server.safety import add_safety
 from app.tenants import Tenants
@@ -102,12 +103,16 @@ def create_app(
         return {"ok": True, "ai": bool(ai)}
 
     background = Background(config.on_vercel, log)
-    auth = Auth(config.console_password, config.app_secret, clock)
+    auth = Auth(config.console_password, config.app_secret, clock, config.guest_access)
+    guest_ids = GuestIds(config.app_secret)
     app.include_router(auth.routes())
     app.include_router(
-        console_routes(db, clock, agent, auth.require_login, config.whatsapp_inr_per_message, create_test_failure)
+        console_routes(
+            db, clock, agent, auth.require_login, config.whatsapp_inr_per_message, create_test_failure,
+            pilot.client.get_pincode, guest_ids,
+        )  # fmt: skip
     )
-    app.include_router(chat_routes(db, agent))
+    app.include_router(chat_routes(db, agent, guest_ids))
     if config.eval_hooks:
         app.include_router(eval_routes(agent, tenants))
     if config.webhook_token:

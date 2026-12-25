@@ -14,6 +14,7 @@ from app.database import Database
 from app.jobs import Jobs
 from app.log import Log, log_failure
 from app.server.console_data import get_messages
+from app.server.guest import GuestIds, get_known_addresses, hide_in_messages
 
 # cron-job.org stops waiting after 30 seconds.
 JOBS_WAIT_SECONDS, WEBHOOK_WAIT_SECONDS = 25, 10
@@ -25,12 +26,15 @@ class CustomerMessage(BaseModel):
     client_id: str = Field(min_length=1, max_length=64)
 
 
-def chat_routes(db: Database, agent: Agent) -> APIRouter:
-    """The customer's side of the chat. The unguessable id in the link is the only access they need."""
+def chat_routes(db: Database, agent: Agent, guest_ids: GuestIds) -> APIRouter:
+    """
+    The customer's side of the chat. The unguessable id in the link is the only access they need.
+    A link from a console guest holds an encrypted id. It opens the same chat with the private details hidden.
+    """
     router = APIRouter(prefix="/api/chat")
 
     async def load(conversation_id: str):
-        conversation = await agent.load(conversation_id)
+        conversation = await agent.load(guest_ids.open(conversation_id) or conversation_id)
         if not conversation:
             raise HTTPException(404, "This chat link is not valid")
         return conversation
@@ -38,16 +42,19 @@ def chat_routes(db: Database, agent: Agent) -> APIRouter:
     @router.get("/{conversation_id}")
     async def show(conversation_id: str):
         conversation = await load(conversation_id)
-        messages = await get_messages(db, conversation_id)
+        messages = await get_messages(db, conversation.id)
+        if guest_ids.open(conversation_id):
+            messages = hide_in_messages(messages, (await get_known_addresses(db, [conversation.id]))[conversation.id])
         for message in messages:
+            del message["by_name"]  # Customers do not see the names of the staff.
             if message["author"] != "customer":
                 message["author"] = "company"
         return {"brand": conversation.event["brand"], "messages": messages}
 
     @router.post("/{conversation_id}/messages")
     async def say(conversation_id: str, body: CustomerMessage):
-        await load(conversation_id)
-        await agent.receive(conversation_id, body.text, body.client_id)
+        conversation = await load(conversation_id)
+        await agent.receive(conversation.id, body.text, body.client_id)
         return await show(conversation_id)
 
     return router
