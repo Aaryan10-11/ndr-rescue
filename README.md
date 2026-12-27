@@ -3,6 +3,26 @@
 A chat agent for Dellivery. When a cash-on-delivery attempt fails, it writes to the customer in their language, agrees
 what to do next, saves it in the TMS, and gives the difficult cases to the ops desk.
 
+**[Open the live app](https://ndr-rescue-ten.vercel.app/)** and press "Open demo console". No password is needed.
+
+## Demo video
+
+[![Watch the demo video on YouTube](https://img.youtube.com/vi/mYBU0wG9jrI/maxresdefault.jpg)](https://youtu.be/mYBU0wG9jrI)
+
+Click the picture to watch it on YouTube: https://youtu.be/mYBU0wG9jrI
+
+## Architecture
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/architecture-dark.png">
+  <img src="docs/architecture-light.png" alt="Architecture: customers, the ops desk and a scheduler reach the Python app. The conversation agent decides with rules, asks Claude with masked text only if unsure, keeps its state in Postgres and saves confirmed changes in the Dellivery TMS.">
+</picture>
+
+The green path is a customer's reply: chat, agent, then the TMS after the customer confirms. For the interactive version, download
+[docs/architecture.html](docs/architecture.html) and open it in a browser.
+
+## Documents
+
 - [Discovery note](docs/discovery.md)
 - [TMS behaviour we verified](docs/tms-findings.md)
 - [Evaluation: accuracy and cost per rescue](docs/evaluation.md)
@@ -20,7 +40,7 @@ Needs Python 3.14 and Node 22+ (Node only builds the web pages). Copy `.env.exam
     npm run build
     python run_local.py
 
-Open http://localhost:3000 and press "Open demo console", or log in with the password. "New test failure" creates a failed delivery in the sandbox. "Open the customer's
+Open http://localhost:3000 and press "Open demo console", or log in with the password. "New test failure" creates a failed delivery in the sandbox. "Open customer
 chat" lets you answer as the customer. No real WhatsApp message is ever sent.
 
 Without `DATABASE_URL`, `run_local.py` starts its own Postgres in `.postgres`. This needs Postgres installed. Without
@@ -31,10 +51,6 @@ Without `DATABASE_URL`, `run_local.py` starts its own Postgres in `.postgres`. T
 ## How it works
 
 The server is Python (FastAPI, asyncpg, httpx). The web pages are a small React app.
-
-    TMS feed, webhook ─> jobs.py ─> agent.py <─> customer chat
-                                      │   └────> ops console
-                                      └─> write_back.py ─> TMS
 
 | Part | What it does |
 |---|---|
