@@ -23,6 +23,7 @@ The green path is a customer's reply: chat, agent, then the TMS after the custom
 
 ## Documents
 
+- [Architecture: how it works and why](ARCHITECTURE.md)
 - [Discovery note](docs/discovery.md)
 - [TMS behaviour we verified](docs/tms-findings.md)
 - [Evaluation: accuracy and cost per rescue](docs/evaluation.md)
