@@ -29,10 +29,30 @@ In one line: **the rules or Claude understand, the code decides, and the custome
 | `app/ai/` | Masks personal data and asks Claude |
 | `app/tms/` | TMS client (retries with backoff, 30 calls a minute, pages) and safe writes |
 | `app/server/` | Customer chat, ops console, guest access, webhook and test hooks |
-| `app/schema.sql` | Tables: failures, chats, messages, events, TMS writes, notes, opt-outs, tester keys, locks |
+| `app/schema.sql` | The tables, see the data model below |
 | `web/` | React pages: ops console and customer chat |
 
-## Main decisions
+## Data model
+
+Everything is in Postgres ([app/schema.sql](app/schema.sql)). An NDR is one failed delivery. `tenant_id` stands for one TMS key,
+so testers with their own key never mix with our data.
+
+| Table | One row is | Belongs to | Important columns |
+|---|---|---|---|
+| `ndrs` | A failed delivery from the TMS feed | | `ndr_id`, `awb`, `reason_code`, `event` (the full TMS record) |
+| `conversations` | The chat about it, at most one per failure | `ndrs` | `state` (what the agent knows and asked), `language`, `handled_by` (agent or human), `outcome` |
+| `messages` | One chat message | `conversations` | `author`, `text`, `external_id` (stops duplicates) |
+| `notes` | An internal note of the desk | `conversations` | `by_name`, `text` |
+| `events` | One step in the timeline | `ndrs` | `type`, `at`, `by_name`. No message text or addresses |
+| `tms_writes` | A change for the TMS | `ndrs` | `action`, `payload`, `idempotency_key` (unique), `status` (pending, succeeded, rejected) |
+| `opt_outs` | A STOP | | `scope`: a phone number, or one shipment in the sandbox, where all failures share one number |
+| `tenant_keys` | The TMS key of a tester | | `sealed_key`, encrypted |
+| `locks` | A chat that is being handled now | | `holder`, `expires_at` |
+
+Two database rules protect the bookings: `idempotency_key` is unique, and `one_final_outcome_per_ndr` allows one new delivery
+or return per failure.
+
+## Trade-offs
 
 | Decision | Why | What it costs |
 |---|---|---|

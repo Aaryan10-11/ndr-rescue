@@ -5,6 +5,15 @@ what to do next, saves it in the TMS, and gives the difficult cases to the ops d
 
 **[Open the live app](https://ndr-rescue-ten.vercel.app/)** and press "Open demo console". No password is needed.
 
+## Test logins
+
+| Who | How to enter | What they can do |
+|---|---|---|
+| Guest | Press "Open demo console" on the [live app](https://ndr-rescue-ten.vercel.app/). No name or password | Everything needed for a test: create a test failure, open the customer chat, take over, book, see reports. Phone numbers, addresses and deleted chats are hidden |
+| Customer | In a shipment, press "Open customer chat" | Answer the agent in English, Hinglish, Hindi or Tamil. No login |
+| Desk staff | Any name and the `CONSOLE_PASSWORD` from the server settings | The same, with phone numbers, addresses and deleted chats. The live password is not in this repo, on purpose |
+| Automated tests | The [test hooks](#test-hooks) with your own sandbox key | Play a customer through the API |
+
 ## Demo video
 
 [![Watch the demo video on YouTube](https://img.youtube.com/vi/mYBU0wG9jrI/maxresdefault.jpg)](https://youtu.be/mYBU0wG9jrI)
@@ -29,6 +38,24 @@ The green path is a customer's reply: chat, agent, then the TMS after the custom
 - [Evaluation: accuracy and cost per rescue](docs/evaluation.md)
 - [Hosting on Vercel: setup, limits and checks](docs/deploy.md)
 
+## Feature status
+
+| Brief | Feature | Status |
+|---|---|---|
+| M1 | Discovery note | Done: [docs/discovery.md](docs/discovery.md) |
+| M2 | TMS client: retries, backoff, rate limit, pagination, idempotent writes | Done. The rate limit is counted per copy of the app |
+| M3 | Agent: a conversation per failure reason, four languages, slot, address with pincode check, landmark, prepaid, confirmation, one reminder, polite close | Done |
+| M4 | Write-back and a timeline per shipment | Done |
+| M5 | Ops console: live list, filters, chat, human takeover, metrics | Done. "Rescued" means a new delivery is booked, because the sandbox does not report deliveries |
+| M6 | Safety: masking, no refund or discount promises, STOP | Done |
+| G1 | Evaluation on the 300 sample chats and cost per rescue | Done: 300 of 300, 35 of 40 on new wordings held back from us, ₹1.12 per booked delivery. [How to read this](docs/evaluation.md) |
+| G2 | Settings per brand | Not built. The brand name is used in the chat, but the tone and rules are the same for all brands |
+| Bonus | Pincode serviceability check | Done |
+| Bonus | Replies in Hindi and Tamil script | Done |
+| Bonus | Voice call to customers who do not reply | Not built. They go to the desk |
+| | Real WhatsApp messages | Not built. The customer chat is a web page |
+| | TMS webhook | Built, but the format is not documented, so it is not verified with a real event. Reading the feed does the work |
+
 ## Run it
 
 Needs Python 3.14 and Node 22+ (Node only builds the web pages). Copy `.env.example` to `.env`, then set `TMS_API_KEY`,
@@ -41,8 +68,8 @@ Needs Python 3.14 and Node 22+ (Node only builds the web pages). Copy `.env.exam
     npm run build
     python run_local.py
 
-Open http://localhost:3000 and press "Open demo console", or log in with the password. "New test failure" creates a failed delivery in the sandbox. "Open customer
-chat" lets you answer as the customer. No real WhatsApp message is ever sent.
+Open http://localhost:3000 and press "Open demo console", or log in with the password. "New test failure" creates a
+failed delivery in the sandbox. "Open customer chat" lets you answer as the customer. No real WhatsApp message is ever sent.
 
 Without `DATABASE_URL`, `run_local.py` starts its own Postgres in `.postgres`. This needs Postgres installed. Without
 `ANTHROPIC_API_KEY` the agent uses its rules only.
@@ -106,3 +133,29 @@ On when `EVAL_HOOKS=true`.
     npm run typecheck                                # the web pages
 
 The tests also play all 300 pilot conversations and our own 100 with every third TMS response lost.
+
+## AI usage log
+
+**In the product.** Claude (`claude-haiku-5-5`) only labels a customer message that the rules cannot read with confidence.
+It sees masked text, never writes a reply and never decides what to book. Without a key the rules work alone.
+
+**While building.** I used Claude Code (Claude Opus 5.6). It wrote most of the code, tests and documents from my
+instructions. I chose the scope and direction, tried the app and asked for changes.
+
+| Work | What AI did | How it was checked |
+|---|---|---|
+| Understanding the task | Summarised the brief, the call and the data, drafted the discovery note | Counts taken from the 2,000 events |
+| TMS integration | Wrote the client and the safe writes | Calls to the real sandbox, see [what we found](docs/tms-findings.md), and tests that lose every third response |
+| Agent rules and texts | Wrote the rules and the replies in four languages | All 300 sample chats, then 100 new chats |
+| The 100 new chats | Wrote them too, so they are weaker evidence than real customers | Committed before scoring, 40 held back until the fixes were scored |
+| TypeScript to Python | Rewrote the server, because I know Python and must be able to explain it | Old and new version compared on 1,000 chats, 999 identical |
+| Console | Built the pages from a reference picture and my change requests | Tried in the browser on wide and narrow screens |
+| Architecture diagram and documents | Drew and wrote them | Compared with the code |
+
+**Mistakes that the checks found, now fixed**
+
+- "Flat 7B" was read as "at 7 o'clock", so some addresses were lost.
+- "msg bhejna bnd kro", a mistyped STOP, got a normal reply.
+- "Can I get 20% discount?" was read as a street while an address was being collected.
+
+**Where I did not use AI:** the live agent does not use it to write replies, choose an action, or read a message while it collects an address.
